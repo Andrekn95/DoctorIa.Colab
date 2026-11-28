@@ -127,6 +127,9 @@ export function getClinicalSectionTitle(pathname: string): string {
   if (pathname.startsWith("/clinical/voice")) {
     return "Asistente de voz";
   }
+  if (pathname === "/account") {
+    return "Mi cuenta";
+  }
   const found = clinicalNavGroups
     .flatMap((group) => group.items)
     .find((item) => isClinicalNavItemActive(pathname, item.to));
