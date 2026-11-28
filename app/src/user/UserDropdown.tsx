@@ -9,16 +9,28 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../client/components/ui/dropdown-menu";
+import { cn } from "../client/utils";
 import { userMenuItems } from "./constants";
 
-export function UserDropdown({ user }: { user: Partial<UserEntity> }) {
+export function UserDropdown({
+  user,
+  triggerClassName,
+}: {
+  user: Partial<UserEntity>;
+  triggerClassName?: string;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <button className="text-foreground hover:text-primary flex items-center transition-colors duration-300 ease-in-out">
-          <span className="text-foreground mr-2 hidden text-right text-sm font-medium lg:block">
+        <button
+          className={cn(
+            "text-foreground hover:text-primary flex items-center transition-colors duration-300 ease-in-out",
+            triggerClassName,
+          )}
+        >
+          <span className="mr-2 hidden text-right text-sm font-medium lg:block">
             {user.username}
           </span>
           <User className="size-5" />

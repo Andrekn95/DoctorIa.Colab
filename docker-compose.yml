@@ -1,0 +1,60 @@
+# DoctorIA en local con un solo comando:  docker compose up --build
+# Cliente: http://localhost:3000  ·  Servidor: http://localhost:3001
+# Solo datos sintéticos (PAC-NNN). No usar con datos clínicos reales.
+name: doctoria
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: doctoria
+      POSTGRES_PASSWORD: doctoria
+      POSTGRES_DB: doctoria
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DB_PORT:-5434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U doctoria -d doctoria"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: server
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://doctoria:doctoria@db:5432/doctoria
+      JWT_SECRET: ${JWT_SECRET:-doctoria-local-docker-secret}
+      WASP_SERVER_URL: http://localhost:${SERVER_PORT:-3001}
+      WASP_WEB_CLIENT_URL: http://localhost:${CLIENT_PORT:-3000}
+      RUN_SYNTHETIC_SEED: ${RUN_SYNTHETIC_SEED:-true}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@doctoria.com}
+      PUBLIC_DIRECTORY_EMAILS: ${PUBLIC_DIRECTORY_EMAILS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-re_local_placeholder}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/free}
+      ICD11_CLIENT_ID: ${ICD11_CLIENT_ID:-}
+      ICD11_CLIENT_SECRET: ${ICD11_CLIENT_SECRET:-}
+    ports:
+      - "${SERVER_PORT:-3001}:3001"
+
+  client:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: client
+      args:
+        REACT_APP_API_URL: http://localhost:${SERVER_PORT:-3001}
+    depends_on:
+      - server
+    ports:
+      - "${CLIENT_PORT:-3000}:80"
+
+volumes:
+  pgdata:

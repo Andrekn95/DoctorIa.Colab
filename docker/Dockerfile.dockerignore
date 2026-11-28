@@ -1,0 +1,12 @@
+*
+!app/
+!docker/nginx.conf
+app/node_modules
+app/.wasp
+app/.env
+app/.env.*
+!app/.env.*.example
+app/.claude
+app/.agents
+app/.vscode
+**/*.log

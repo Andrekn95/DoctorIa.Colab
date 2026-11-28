@@ -43,8 +43,8 @@ export function ClinicalLayout({ children }: { children: ReactNode }) {
         {/* Área principal con padding adaptativo */}
         <div
           className={cn(
-            "transition-[padding] duration-300 ease-in-out",
-            isExpanded ? "lg:pl-72" : "lg:pl-20",
+            "min-h-screen bg-slate-50 transition-[padding] duration-300 ease-in-out dark:bg-transparent",
+            isExpanded ? "lg:pl-60" : "lg:pl-20",
           )}
         >
           <Topbar onOpenMobile={() => setMobileOpen(true)} />
@@ -55,7 +55,7 @@ export function ClinicalLayout({ children }: { children: ReactNode }) {
 
       {/* Cajón móvil */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-72 p-0 border-r border-slate-200/70 dark:border-white/10 bg-white/95 dark:bg-slate-950/90 backdrop-blur-2xl text-slate-900 dark:text-slate-100">
+        <SheetContent side="left" className="w-60 border-r border-[#590a24] bg-[#8e183e] p-0 text-white [&>button]:bg-transparent! [&>button]:text-white">
           <SheetHeader className="sr-only">
             <SheetTitle>Navegación DoctorIA</SheetTitle>
           </SheetHeader>

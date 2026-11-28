@@ -12,7 +12,7 @@ import { Button } from "../client/components/ui/button";
 import { Input } from "../client/components/ui/input";
 import { useAction } from "wasp/client/operations";
 import { directVerifyUserEmail, requestPatientLink } from "wasp/client/operations";
-import { DoctorMascot, useMascotState } from "../client/components/DoctorMascot";
+import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
 
 const fieldClass =
   "bg-surface/60 border-outline-variant text-foreground placeholder:text-muted-foreground focus-visible:ring-primary";
@@ -35,11 +35,18 @@ function FieldSuccess({ message }: { message?: string | null }) {
   );
 }
 
+const hvqLabelClass = "mb-1.5 block text-sm font-semibold text-white";
+const hvqHelpClass = "mt-1.5 text-xs leading-relaxed text-white/90";
+const hvqInputClass =
+  "h-12 rounded-xl border-0 bg-white px-4 text-slate-900 shadow-sm placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+const hvqCapsuleLinkClass =
+  "flex items-center justify-center whitespace-nowrap rounded-full border-2 border-white bg-transparent px-2 py-2.5 text-center text-xs font-medium text-white transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:text-sm";
+
 export function LoginFormES() {
   const navigate = useNavigate();
-  const mascot = useMascotState();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -53,14 +60,11 @@ export function LoginFormES() {
       return;
     }
     setVerifying(true);
-    mascot.startValidating();
     try {
       const res: any = await directVerifyFn({ email: email.trim() });
       setVerifyNotice(res?.message || "Cuenta verificada con éxito. Ya puedes ingresar con tu contraseña.");
       setError(null);
-      mascot.setSuccess();
     } catch (err: any) {
-      mascot.setError();
       setError(err?.message || "No se pudo verificar la cuenta.");
     } finally {
       setVerifying(false);
@@ -72,13 +76,10 @@ export function LoginFormES() {
     setError(null);
     setVerifyNotice(null);
     setLoading(true);
-    mascot.startValidating();
     try {
       await login({ email, password });
-      mascot.setSuccess();
       navigate("/patient/link");
     } catch (err: any) {
-      mascot.setError();
       setError(err?.message ?? "No se pudo iniciar sesión. Verifica tus credenciales.");
     } finally {
       setLoading(false);
@@ -86,83 +87,106 @@ export function LoginFormES() {
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      {/* Mascota Médica Interactiva */}
-      <div className="-mt-3 mb-2 flex justify-center transition-transform duration-300 hover:scale-105">
-        <DoctorMascot state={mascot.state} lookX={mascot.lookX} />
+    <form onSubmit={onSubmit}>
+      <div className="space-y-5">
+        <div>
+          <label htmlFor="login-email" className={hvqLabelClass}>
+            Correo electrónico
+          </label>
+          <Input
+            id="login-email"
+            className={hvqInputClass}
+            type="email"
+            autoComplete="email"
+            required
+            placeholder="nombre@correo.com"
+            aria-describedby="login-email-help"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <p id="login-email-help" className={hvqHelpClass}>
+            Usa el correo con el que te registraste.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="login-password" className={hvqLabelClass}>
+            Contraseña
+          </label>
+          <div className="relative">
+            <Input
+              id="login-password"
+              className={`${hvqInputClass} pr-12`}
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              placeholder="Tu contraseña"
+              aria-describedby="login-password-help"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              aria-pressed={showPassword}
+              aria-controls="login-password"
+              className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-slate-600 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8e183e]/40"
+            >
+              {showPassword ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
+            </button>
+          </div>
+          <p id="login-password-help" className={hvqHelpClass}>
+            Mínimo 8 caracteres, con al menos un número. Distingue mayúsculas y minúsculas.
+          </p>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="flex gap-2.5 rounded-xl border-2 border-white/60 bg-black/25 p-3 text-xs font-medium text-white"
+          >
+            <AlertCircle className="mt-px size-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-2">
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={handleDirectVerify}
+                disabled={verifying}
+                className="text-left font-semibold text-white underline underline-offset-2 hover:text-white/80 disabled:opacity-60"
+              >
+                {verifying ? "Activando cuenta..." : "¿No recibiste el correo de activación? Haz clic aquí para activar tu cuenta"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {verifyNotice && (
+          <div
+            role="status"
+            className="flex gap-2.5 rounded-xl border-2 border-white/60 bg-white/15 p-3 text-xs font-medium text-white"
+          >
+            <CheckCircle2 className="mt-px size-4 shrink-0" aria-hidden="true" />
+            <p>{verifyNotice}</p>
+          </div>
+        )}
       </div>
 
-      <div className="space-y-1.5">
-        <label className="mono-label text-[11px] uppercase tracking-wider text-muted-foreground">
-          Correo electrónico
-        </label>
-        <Input
-          className={fieldClass}
-          type="email"
-          autoComplete="email"
-          required
-          placeholder="medico@doctoria.app"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            mascot.onUserInput(e.target.value);
-          }}
-          onFocus={mascot.onUserFocus}
-          onBlur={mascot.onFieldBlur}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <label className="mono-label text-[11px] uppercase tracking-wider text-muted-foreground">
-          Contraseña
-        </label>
-        <Input
-          className={fieldClass}
-          type="password"
-          autoComplete="current-password"
-          required
-          placeholder="••••••••"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          onFocus={mascot.onPasswordFocus}
-          onBlur={mascot.onFieldBlur}
-        />
-      </div>
-      {error && (
-        <div className="space-y-1.5">
-          <FieldError message={error} />
-          <button
-            type="button"
-            onClick={handleDirectVerify}
-            disabled={verifying}
-            className="text-xs text-primary underline underline-offset-2 hover:text-primary/80 block text-center w-full"
-          >
-            {verifying ? "Activando cuenta..." : "¿No recibiste el correo de activación? Haz clic aquí para activar tu cuenta"}
-          </button>
-        </div>
-      )}
-      {verifyNotice && <FieldSuccess message={verifyNotice} />}
-      <Button type="submit" className="w-full" disabled={loading}>
+      <button
+        type="submit"
+        disabled={loading}
+        className="mt-6 w-full cursor-pointer rounded-full bg-white py-3.5 text-base font-bold text-[#8e183e] shadow-lg transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#7a1234] disabled:cursor-not-allowed disabled:opacity-70"
+      >
         {loading ? "Ingresando…" : "Iniciar sesión"}
-      </Button>
-      <div className="space-y-1 pt-1 text-center text-sm font-medium text-muted-foreground">
-        <p>
-          ¿Olvidaste tu contraseña?{" "}
-          <WaspRouterLink
-            to={routes.RequestPasswordResetRoute.to}
-            className="text-primary underline underline-offset-2"
-          >
-            Recupérala
-          </WaspRouterLink>
-        </p>
-        <p>
-          ¿Aún no tienes cuenta?{" "}
-          <WaspRouterLink
-            to={routes.SignupRoute.to}
-            className="text-primary underline underline-offset-2"
-          >
-            Regístrate
-          </WaspRouterLink>
-        </p>
+      </button>
+
+      <div className="mt-4 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+        <WaspRouterLink to={routes.RequestPasswordResetRoute.to} className={hvqCapsuleLinkClass}>
+          Recuperar contraseña
+        </WaspRouterLink>
+        <WaspRouterLink to={routes.SignupRoute.to} className={hvqCapsuleLinkClass}>
+          Regístrate
+        </WaspRouterLink>
       </div>
     </form>
   );

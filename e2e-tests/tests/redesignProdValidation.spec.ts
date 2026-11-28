@@ -25,15 +25,16 @@ async function acceptCookies() {
   }
 }
 
-test("login muestra la identidad DoctorIA (Portal Clínico Inteligente)", async () => {
+test("login muestra la identidad HVQ y la atribución DoctorIA", async () => {
   await page.goto("/login", { waitUntil: "domcontentloaded" });
   await acceptCookies();
   await expect(
-    page.getByRole("heading", { name: "Portal Clínico Inteligente" }),
+    page.getByRole("img", { name: /Hospital Vozandes Quito/ }),
   ).toBeVisible({
     timeout: 15000,
   });
-  await expect(page.getByText("DoctorIA", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Iniciar sesión" })).toBeVisible();
+  await expect(page.getByText("Powered by DoctorIA")).toBeVisible();
   await expect(page.locator('input[type="email"]')).toBeVisible();
   await page.screenshot({
     path: "test-results/redesign-login.png",

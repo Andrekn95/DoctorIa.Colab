@@ -9,9 +9,9 @@ import {
   ChevronRight,
   Plus,
   Search,
+  SearchX,
   ShieldCheck,
   Siren,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { Input } from "../../client/components/ui/input";
@@ -76,51 +76,66 @@ export function ClinicalPatientsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="mono-label mb-1 text-[11px] uppercase tracking-widest text-wine-600 dark:text-wine-400 font-semibold">
-            Panel clínico
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Pacientes
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Historia clínica asistida por DoctorIA · datos 100% sintéticos
-          </p>
+    <div className="mx-auto max-w-6xl space-y-5 pb-2">
+      <div className="flex flex-col gap-4 rounded-2xl border border-white/70 bg-white/70 p-4 shadow-[0_10px_30px_-20px_rgba(142,24,62,0.45)] backdrop-blur-sm dark:border-white/10 dark:bg-slate-950/40">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="mono-label mb-1 text-[11px] font-semibold uppercase tracking-widest text-[#8e183e] dark:text-[#e6a7bd]">
+              Panel clínico
+            </p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Pacientes
+            </h1>
+            <p className="text-sm text-[#58595b] dark:text-slate-300">
+              Historia clínica asistida por DoctorIA · datos 100% sintéticos
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            {canCreatePatient && (
+              <Button
+                variant="outline"
+                onClick={() => setShowCreate(true)}
+                className="gap-1.5 border-[#8e183e] bg-[#8e183e] text-white shadow-sm hover:border-[#731231] hover:bg-[#731231] focus-visible:ring-2 focus-visible:ring-[#8e183e]/30 dark:border-[#8e183e] dark:bg-[#8e183e] dark:text-white dark:hover:bg-[#731231]"
+              >
+                <Plus className="size-4" />
+                Nuevo paciente
+              </Button>
+            )}
+            {user?.isSecretaria && (
+              <Button
+                variant="destructive"
+                onClick={() => setShowEmergency(true)}
+                className="gap-1.5 border-destructive/40 bg-destructive/15 text-destructive shadow-[0_0_15px_rgba(239,68,68,0.2)] hover:border-destructive/60 hover:bg-destructive/25 focus-visible:ring-2 focus-visible:ring-destructive/25"
+              >
+                <Siren className="size-4 animate-pulse" />
+                🚨 Cita Emergente
+              </Button>
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canCreatePatient && (
-            <Button
-              variant="outline"
-              onClick={() => setShowCreate(true)}
-              className="gap-1.5 border-slate-300 dark:border-white/20 bg-white/80 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-white"
-            >
-              <Plus className="size-4" />
-              Nuevo paciente
-            </Button>
-          )}
-          {user?.isSecretaria && (
-            <Button
-              variant="destructive"
-              onClick={() => setShowEmergency(true)}
-              className="gap-1.5 border-destructive/40 bg-destructive/15 text-destructive shadow-[0_0_15px_rgba(239,68,68,0.2)] hover:bg-destructive/25 hover:border-destructive/60"
-            >
-              <Siren className="size-4 animate-pulse" />
-              🚨 Cita Emergente
-            </Button>
-          )}
+
+        <div className="relative w-full sm:max-w-xl">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#58595b] dark:text-slate-400" />
+          <Input
+            className="clinical-glass-input pl-9 text-slate-900 placeholder:text-[#58595b] focus:border-[#8e183e] focus:ring-2 focus:ring-[#8e183e]/20 focus-visible:ring-[#8e183e]/20 dark:text-white dark:placeholder:text-slate-400 dark:focus:border-[#8e183e] dark:focus:ring-[#8e183e]/20"
+            placeholder="Buscar por nombre, apellido o identificador sintético (PAC-…)"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="clinical-glass-card">
           <CardContent className="flex items-center gap-4 p-5">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary dark:border-wine-400/30 dark:bg-wine-500/15 dark:text-wine-400">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#8e183e]/20 bg-[#8e183e]/10 text-[#8e183e] dark:border-[#8e183e]/40 dark:bg-[#8e183e]/20 dark:text-[#e6a7bd]">
               <Users className="size-5" />
             </div>
             <div className="min-w-0">
-              <p className="mono-label text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-300 font-medium">
+              <p className="mono-label text-[11px] font-medium uppercase tracking-wider text-[#58595b] dark:text-slate-300">
                 Pacientes en vista
               </p>
               <p className="text-3xl font-bold text-slate-900 dark:text-white">
@@ -131,11 +146,11 @@ export function ClinicalPatientsPage() {
         </Card>
         <Card className="clinical-glass-card">
           <CardContent className="flex items-center gap-4 p-5">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary dark:border-wine-400/30 dark:bg-wine-500/15 dark:text-wine-400">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#8e183e]/20 bg-[#8e183e]/10 text-[#8e183e] dark:border-[#8e183e]/40 dark:bg-[#8e183e]/20 dark:text-[#e6a7bd]">
               <Activity className="size-5" />
             </div>
             <div className="min-w-0">
-              <p className="mono-label text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-300 font-medium">
+              <p className="mono-label text-[11px] font-medium uppercase tracking-wider text-[#58595b] dark:text-slate-300">
                 Paginación
               </p>
               <p className="text-3xl font-bold text-slate-900 dark:text-white">
@@ -149,7 +164,7 @@ export function ClinicalPatientsPage() {
         </Card>
         <Card className="clinical-glass-card">
           <CardContent className="flex items-center gap-4 p-5">
-            <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-primary/30 dark:border-wine-400/40 shadow-[0_0_15px_rgba(224,72,121,0.3)]">
+            <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-[#8e183e]/30 shadow-[0_0_15px_rgba(142,24,62,0.22)] dark:border-[#8e183e]/50">
               <img
                 src="/doctoria_robot_assistant.jpg"
                 alt="DoctorIA"
@@ -161,7 +176,7 @@ export function ClinicalPatientsPage() {
               </span>
             </div>
             <div className="min-w-0">
-              <p className="mono-label text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-300 font-medium">
+              <p className="mono-label text-[11px] font-medium uppercase tracking-wider text-[#58595b] dark:text-slate-300">
                 Asistencia IA
               </p>
               <div className="mt-0.5 flex items-center gap-2">
@@ -176,19 +191,6 @@ export function ClinicalPatientsPage() {
         </Card>
       </div>
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
-        <Input
-          className="clinical-glass-input pl-9 text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:border-primary dark:focus:border-wine-400 focus:ring-primary/20 dark:focus:ring-wine-400/20"
-          placeholder="Buscar por nombre, apellido o identificador sintético (PAC-…)"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-      </div>
-
       {error && (
         <Card className="border-destructive/50">
           <CardContent className="p-4 text-sm text-destructive">
@@ -199,7 +201,7 @@ export function ClinicalPatientsPage() {
 
       <Card className="overflow-hidden clinical-glass-card">
         <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-white/10 bg-slate-50/60 dark:bg-slate-950/40 px-5 py-3 backdrop-blur-sm">
-          <p className="mono-label text-[11px] uppercase tracking-wider text-slate-700 dark:text-slate-300 font-semibold">
+          <p className="mono-label text-[11px] font-semibold uppercase tracking-wider text-[#58595b] dark:text-slate-300">
             Lista de pacientes asignados
           </p>
           <Badge variant="outline" className="mono-label border-slate-300 dark:border-white/20 bg-white/80 dark:bg-white/5 text-slate-700 dark:text-slate-200">
@@ -213,18 +215,23 @@ export function ClinicalPatientsPage() {
 
         <div className="divide-y divide-slate-200/60 dark:divide-white/10">
           {isLoading && (
-            <div className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-              Cargando pacientes…
+            <div className="space-y-4 px-5 py-5" aria-live="polite">
+              {Array.from({ length: 3 }).map((_, index) => (
+                <div key={index} className="flex items-center gap-4">
+                  <div className="size-10 shrink-0 animate-pulse rounded-xl bg-slate-200/80 dark:bg-white/10" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="h-4 w-1/3 animate-pulse rounded bg-slate-200/80 dark:bg-white/10" />
+                    <div className="h-3 w-1/2 animate-pulse rounded bg-slate-200/60 dark:bg-white/5" />
+                  </div>
+                  <div className="h-8 w-24 animate-pulse rounded-md bg-slate-200/80 dark:bg-white/10" />
+                </div>
+              ))}
             </div>
           )}
           {data && data.patients.length === 0 && (
             <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
-              <div className="relative mb-3 size-16 overflow-hidden rounded-2xl border border-primary/30 shadow-[0_0_16px_rgba(224,72,121,0.2)]">
-                <img
-                  src="/doctoria_robot_assistant.jpg"
-                  alt="DoctorIA Assistant"
-                  className="h-full w-full object-cover"
-                />
+              <div className="mb-3 flex size-16 items-center justify-center rounded-2xl border border-[#8e183e]/20 bg-[#8e183e]/10 text-[#8e183e] dark:border-[#8e183e]/40 dark:bg-[#8e183e]/15 dark:text-[#e6a7bd]">
+                <SearchX className="size-7" />
               </div>
               <p className="text-sm font-medium text-slate-900 dark:text-white">
                 {search
@@ -243,22 +250,22 @@ export function ClinicalPatientsPage() {
             data.patients.map((patient) => (
               <div
                 key={patient.id}
-                className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-primary/5 dark:hover:bg-wine-500/10"
+                className="group flex items-center gap-4 px-5 py-4 transition-all duration-200 hover:bg-[#8e183e]/[0.04] hover:shadow-[inset_3px_0_0_rgba(142,24,62,0.65)] dark:hover:bg-[#8e183e]/15"
               >
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary dark:border-wine-400/30 dark:bg-wine-500/15 text-sm font-bold dark:text-wine-300">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#8e183e]/25 bg-[#8e183e]/10 text-sm font-bold text-[#8e183e] dark:border-[#8e183e]/40 dark:bg-[#8e183e]/20 dark:text-[#e6a7bd]">
                   {patient.firstName[0]}
                   {patient.lastName[0]}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-base font-semibold text-slate-900 dark:text-white">
+                    <span className="truncate text-base font-semibold text-slate-900 transition-colors group-hover:text-[#8e183e] dark:text-white dark:group-hover:text-[#f0b8ca]">
                       {patient.firstName} {patient.lastName}
                     </span>
-                    <Badge variant="outline" className="mono-label border-slate-300 dark:border-white/20 bg-slate-100/80 dark:bg-white/5 text-slate-700 dark:text-slate-200">
+                    <Badge variant="outline" className="mono-label border-[#8e183e]/20 bg-[#8e183e]/5 text-[#8e183e] dark:border-[#8e183e]/40 dark:bg-[#8e183e]/10 dark:text-[#e6a7bd]">
                       {patient.syntheticId}
                     </Badge>
                   </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#58595b] dark:text-slate-300">
                     <span>{sexLabel(patient.sex)}</span>
                     <span>·</span>
                     <span>{patientAge(patient.birthDate)} años</span>
@@ -280,9 +287,15 @@ export function ClinicalPatientsPage() {
                 <WaspRouterLink
                   to={routes.ClinicalPatientDetailRoute.to}
                   params={{ patientId: patient.id }}
-                  className="shrink-0"
+                  className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8e183e]/30"
+                  title={`Ver historia clínica de ${patient.firstName} ${patient.lastName}`}
+                  aria-label={`Ver historia clínica de ${patient.firstName} ${patient.lastName}`}
                 >
-                  <Button variant="outline" size="sm" className="gap-1.5 border-slate-300 dark:border-white/20 bg-white/80 dark:bg-white/5 hover:bg-primary hover:text-white hover:border-primary dark:hover:bg-wine-500/25 dark:hover:border-wine-400 dark:hover:text-white text-slate-800 dark:text-white shadow-sm transition-all">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 border-[#8e183e]/30 bg-white/80 text-[#8e183e] shadow-sm transition-all hover:border-[#8e183e] hover:bg-[#8e183e] hover:text-white dark:border-[#8e183e]/40 dark:bg-white/5 dark:text-[#e6a7bd] dark:hover:bg-[#8e183e] dark:hover:text-white"
+                  >
                     Ver historia
                     <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
                   </Button>
@@ -298,11 +311,11 @@ export function ClinicalPatientsPage() {
               size="sm"
               disabled={page <= 1}
               onClick={() => setPage((p) => p - 1)}
-              className="border-slate-300 dark:border-white/20 bg-white/80 dark:bg-white/5 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-white/10"
+              className="border-slate-300 bg-white/80 text-slate-800 hover:border-[#8e183e]/40 hover:bg-[#8e183e]/5 focus-visible:ring-2 focus-visible:ring-[#8e183e]/25 dark:border-white/20 dark:bg-white/5 dark:text-white dark:hover:bg-[#8e183e]/20"
             >
               Anterior
             </Button>
-            <span className="mono-label text-xs text-slate-600 dark:text-slate-300">
+            <span className="mono-label text-xs text-[#58595b] dark:text-slate-300">
               {page} / {data.totalPages}
             </span>
             <Button
@@ -310,7 +323,7 @@ export function ClinicalPatientsPage() {
               size="sm"
               disabled={page >= data.totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="border-slate-300 dark:border-white/20 bg-white/80 dark:bg-white/5 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-white/10"
+              className="border-slate-300 bg-white/80 text-slate-800 hover:border-[#8e183e]/40 hover:bg-[#8e183e]/5 focus-visible:ring-2 focus-visible:ring-[#8e183e]/25 dark:border-white/20 dark:bg-white/5 dark:text-white dark:hover:bg-[#8e183e]/20"
             >
               Siguiente
             </Button>
