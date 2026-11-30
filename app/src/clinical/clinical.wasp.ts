@@ -58,6 +58,12 @@ import {
   searchCIE11,
   getPendingLinkRequests,
 } from "./queries" with { type: "ref" };
+import {
+  uploadClinicalDocument,
+  listClinicalDocuments,
+  getClinicalDocument,
+  deleteClinicalDocument,
+} from "./documents" with { type: "ref" };
 
 import { ClinicalAdminPage } from "./pages/ClinicalAdminPage" with { type: "ref" };
 import { ClinicalAgendaPage } from "./pages/ClinicalAgendaPage" with { type: "ref" };
@@ -123,6 +129,12 @@ export const clinicalSpec: Spec = [
   }),
   query(getDoctorsAgenda, {
     entities: ["Cita", "User", "ClinicalNote", "Epicrisis"],
+  }),
+  query(listClinicalDocuments, {
+    entities: ["ClinicalDocument", "SyntheticPatient", "MedicoPatientAccess"],
+  }),
+  query(getClinicalDocument, {
+    entities: ["ClinicalDocument", "SyntheticPatient", "MedicoPatientAccess", "AuditLog"],
   }),
 
   // Actions (contracts §2, §3, §5)
@@ -284,6 +296,12 @@ export const clinicalSpec: Spec = [
       "MedicoPatientAccess",
       "AuditLog",
     ],
+  }),
+  action(uploadClinicalDocument, {
+    entities: ["ClinicalDocument", "SyntheticPatient", "MedicoPatientAccess", "AuditLog"],
+  }),
+  action(deleteClinicalDocument, {
+    entities: ["ClinicalDocument", "SyntheticPatient", "MedicoPatientAccess", "AuditLog"],
   }),
 
   // Rutas / páginas clínicas

@@ -14,6 +14,10 @@ import {
   updateMyPatientProfile,
   requestPatientAppointment,
 } from "./actions" with { type: "ref" };
+import {
+  listMisDependientes,
+  manageFamiliarDependiente,
+} from "./dependientes" with { type: "ref" };
 
 export const patientSpec: Spec = [
   action(updateMyPatientProfile, {
@@ -26,7 +30,14 @@ export const patientSpec: Spec = [
       "User",
       "AuditLog",
       "MedicoPatientAccess",
+      "FamiliarDependiente",
     ],
+  }),
+  action(manageFamiliarDependiente, {
+    entities: ["SyntheticPatient", "FamiliarDependiente", "AuditLog"],
+  }),
+  query(listMisDependientes, {
+    entities: ["SyntheticPatient", "FamiliarDependiente"],
   }),
   query(getActiveDoctorsForPatient, {
     entities: ["User"],
@@ -35,7 +46,7 @@ export const patientSpec: Spec = [
     entities: ["User"],
   }),
   query(getPatientAppointments, {
-    entities: ["SyntheticPatient", "Cita", "User"],
+    entities: ["SyntheticPatient", "Cita", "User", "FamiliarDependiente"],
   }),
   query(getPatientClinicalHistory, {
     entities: ["SyntheticPatient", "ClinicalNote", "Epicrisis", "User"],

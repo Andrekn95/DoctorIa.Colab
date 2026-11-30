@@ -66,6 +66,7 @@ export function NewAppointmentModal({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [voiceTimeWarning, setVoiceTimeWarning] = useState<string | null>(null);
+  const [showConfirm, setShowConfirm] = useState(false);
   const appliedDraftRef = useRef<AppointmentDraft | null>(null);
   const [createdSummary, setCreatedSummary] = useState<{
     patientName: string;
@@ -296,6 +297,7 @@ export function NewAppointmentModal({
   const baseSlots = Array.from(new Set([...ALL_DAY_SLOTS, ...freeSlots])).sort();
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto max-w-lg">
         <DialogHeader>
@@ -640,7 +642,7 @@ export function NewAppointmentModal({
                 <Button variant="outline">Cancelar</Button>
               </DialogClose>
               <Button
-                onClick={handleCreate}
+                onClick={() => setShowConfirm(true)}
                 disabled={
                   busy ||
                   !patientId ||
@@ -657,5 +659,32 @@ export function NewAppointmentModal({
         )}
       </DialogContent>
     </Dialog>
+
+    <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
+      <DialogContent className="max-w-md border-outline-variant bg-surface/95 backdrop-blur-xl">
+        <DialogHeader>
+          <DialogTitle>Confirmar creación de cita</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground py-2">
+          ¿Estás seguro de proceder con la cita? Esta acción creará la cita en el sistema médico.
+        </p>
+        <DialogFooter className="flex-row justify-end gap-2 pt-2">
+          <Button variant="outline" type="button" onClick={() => setShowConfirm(false)}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setShowConfirm(false);
+              handleCreate();
+            }}
+            disabled={busy}
+          >
+            Confirmar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

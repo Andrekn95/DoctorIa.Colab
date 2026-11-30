@@ -28,6 +28,7 @@ import {
 import { Badge } from "../../client/components/ui/badge";
 import { CitaBadge, initialsOf } from "./CitaBadge";
 import { toast } from "../../client/hooks/use-toast";
+import { useConfirm } from "../../client/hooks/use-confirm";
 
 function metric(value: number | string, label: string) {
   return (
@@ -223,11 +224,23 @@ export function MedicoAgendaPanel({ medicoId }: { medicoId: string }) {
   const manageCitaFn = useAction(manageCita);
   const updateStatusFn = useAction(updateCitaStatus);
 
+  const { confirm, ConfirmDialog } = useConfirm();
+
   const runTransition = async (
     citaId: string,
     status: string,
     label: string,
   ) => {
+    if (status === "IN_PROGRESS") {
+      const ok = await confirm({
+        title: "¿Iniciar cita?",
+        description: "¿Estás seguro de proceder a la cita médica?",
+        confirmText: "Proceder a cita",
+        cancelText: "Cancelar",
+      });
+      if (!ok) return;
+    }
+
     setBusyId(citaId);
     try {
       await updateStatusFn({ citaId, status });
@@ -435,6 +448,7 @@ export function MedicoAgendaPanel({ medicoId }: { medicoId: string }) {
           ))}
         </div>
       )}
+      {ConfirmDialog}
     </div>
   );
 }

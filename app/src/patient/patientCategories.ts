@@ -51,7 +51,13 @@ export function matchesCategory(
 }
 
 export function filterDoctorsByCategory<
-  T extends { specialty?: string | null },
+  T extends { specialty?: string | null; category?: string },
 >(doctors: T[], categoryId: string): T[] {
-  return doctors.filter((d) => matchesCategory(d.specialty, categoryId));
+  return doctors.filter((d) => {
+    if (categoryId === "all") return true;
+    if (d.category) {
+      return d.category === categoryId;
+    }
+    return matchesCategory(d.specialty, categoryId);
+  });
 }

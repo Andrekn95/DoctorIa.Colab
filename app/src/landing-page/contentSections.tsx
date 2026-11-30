@@ -143,7 +143,7 @@ export const footerNavigation = {
     { name: "Iniciar sesión", href: "/login" },
     { name: "Registrarse", href: "/signup" },
     { name: "Solicitar cita", href: "/patient/dashboard" },
-    { name: "Panel clínico", href: "/clinical/voice" },
+    { name: "Panel clínico", href: "/clinical/patients" },
   ],
   company: [
     { name: "DoctorIA", href: "/" },
@@ -151,7 +151,7 @@ export const footerNavigation = {
     { name: "Documentación", href: "https://wasp.sh/docs" },
   ],
   legal: [
-    { name: "Política de Privacidad", href: "#" },
-    { name: "Términos de Servicio", href: "#" },
+    { name: "Política de Privacidad", href: "/privacidad" },
+    { name: "Términos de Servicio", href: "/terminos" },
   ],
 };

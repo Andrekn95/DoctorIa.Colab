@@ -105,6 +105,7 @@ const requestPatientAppointmentSchema = z.object({
   }),
   durationMinutes: z.number().int().min(15).max(120).default(30).optional(),
   reason: z.string().trim().max(500).optional(),
+  familiarDependienteId: z.string().min(1).optional().nullable(),
 });
 
 type RequestPatientAppointmentInput = z.infer<
@@ -142,6 +143,21 @@ export const requestPatientAppointment: any = async (
     );
   }
 
+  let dependiente: { id: string } | null = null;
+  if (data.familiarDependienteId) {
+    dependiente = await context.entities.FamiliarDependiente.findFirst({
+      where: {
+        id: data.familiarDependienteId,
+        titularId: patient.id,
+        isActive: true,
+      },
+      select: { id: true },
+    });
+    if (!dependiente) {
+      throw new HttpError(404, "Dependiente no encontrado o inactivo.");
+    }
+  }
+
   const medico = await context.entities.User.findFirst({
     where: {
       id: data.medicoId,
@@ -173,6 +189,7 @@ export const requestPatientAppointment: any = async (
       durationMinutes,
       status: "SCHEDULED",
       reason: data.reason || "Solicitud de cita desde Portal de Paciente",
+      familiarDependienteId: dependiente?.id ?? null,
     },
     include: {
       medico: {
@@ -233,6 +250,9 @@ export const requestPatientAppointment: any = async (
       medicoId: data.medicoId,
       scheduledAt: data.scheduledAt.toISOString(),
       assignedDoctor: String(!existingAccess),
+      ...(dependiente
+        ? { familiarDependienteId: dependiente.id, forDependiente: "true" }
+        : {}),
     },
   });
 

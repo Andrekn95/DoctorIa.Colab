@@ -162,6 +162,14 @@ export const getPatientAppointments: any = async (_rawArgs: any, context: any) =
           specialty: true,
         },
       },
+      familiarDependiente: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          parentesco: true,
+        },
+      },
     },
   });
 

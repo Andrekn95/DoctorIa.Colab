@@ -115,13 +115,13 @@ export function Footer({
             </p>
             <div className="flex gap-4">
               <a
-                href="#"
+                href="/privacidad"
                 className="transition-colors duration-200 hover:text-wine-300"
               >
                 Política de Privacidad
               </a>
               <a
-                href="#"
+                href="/terminos"
                 className="transition-colors duration-200 hover:text-wine-300"
               >
                 Términos de Servicio

@@ -4,8 +4,7 @@ import type { ClinicalRole } from "./hooks/useRole";
  * Destino seguro según rol para redirecciones y CTAs.
  * 
  * Reglas de enrutamiento institucional:
- * - médico → /clinical/voice
- * - admin / secretaria → /clinical/patients
+ * - médico / admin / secretaria → /clinical/patients
  * - paciente → /patient/dashboard
  * - autenticado sin rol clínico activo → /pending-activation (Decisión 4)
  * - anónimo (sin sesión) → /login
@@ -16,7 +15,6 @@ export function getRoleHomePath(
 ): string {
   switch (role) {
     case "medico":
-      return "/clinical/voice";
     case "admin":
     case "secretaria":
       return "/clinical/patients";

@@ -28,6 +28,7 @@ import { toast } from "../../client/hooks/use-toast";
 import { AppFooterBar } from "../../client/components/AppFooterBar";
 import { PatientProfileModal } from "../components/PatientProfileModal";
 import { RequestAppointmentModal } from "../components/RequestAppointmentModal";
+import { FamiliarDependientesPanel } from "../components/FamiliarDependientesPanel";
 import {
   CalendarDays,
   CalendarClock,
@@ -40,6 +41,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserRound,
+  UsersRound,
   Stethoscope,
   ChevronRight,
   AlertCircle,
@@ -429,7 +431,13 @@ export function PatientDashboard() {
   return <PatientDashboardContent />;
 }
 
-type PatientTab = "resumen" | "especialistas" | "citas" | "historial" | "epicrisis";
+type PatientTab =
+  | "resumen"
+  | "especialistas"
+  | "citas"
+  | "dependientes"
+  | "historial"
+  | "epicrisis";
 
 function PatientDashboardContent() {
   const navigate = useNavigate();
@@ -707,6 +715,19 @@ function PatientDashboardContent() {
         >
           <CalendarDays className="size-4" />
           Mis Citas ({citas.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("dependientes")}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-all ${
+            activeTab === "dependientes"
+              ? "bg-primary text-primary-foreground font-semibold shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <UsersRound className="size-4" />
+          Dependientes
         </button>
 
         <button
@@ -1176,6 +1197,11 @@ function PatientDashboardContent() {
                             {new Date(c.scheduledAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
                           </span>
                           <PatientCitaBadge cita={c} />
+                          {c.familiarDependiente && (
+                            <Badge variant="outline" className="text-[11px] border-primary/40 text-primary bg-primary/5">
+                              {c.familiarDependiente.firstName} {c.familiarDependiente.lastName}
+                            </Badge>
+                          )}
                         </div>
                         <p className="text-xs text-muted-foreground">
                           Médico: <strong className="text-foreground">{c.medico?.fullName || "Médico Asignado"}</strong> ({c.medico?.specialty || "Medicina General"})
@@ -1210,6 +1236,13 @@ function PatientDashboardContent() {
               </CardContent>
             </Card>
           )}
+        </div>
+      )}
+
+      {/* CONTENIDO DE PESTAÑA: DEPENDIENTES */}
+      {activeTab === "dependientes" && (
+        <div className="animate-in fade-in">
+          <FamiliarDependientesPanel />
         </div>
       )}
 

@@ -1765,6 +1765,16 @@ function AdminCitasTab({
     status: string,
     label: string,
   ) => {
+    if (status === "IN_PROGRESS") {
+      const ok = await confirm({
+        title: "¿Iniciar cita?",
+        description: "¿Estás seguro de proceder a la cita médica?",
+        confirmText: "Proceder a cita",
+        cancelText: "Cancelar",
+      });
+      if (!ok) return;
+    }
+
     setBusyId(citaId);
     try {
       await updateStatusFn({ citaId, status });

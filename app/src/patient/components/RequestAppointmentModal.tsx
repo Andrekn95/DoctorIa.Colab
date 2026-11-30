@@ -4,6 +4,7 @@ import {
   getActiveDoctorsForPatient,
   getAvailableSlots,
   requestPatientAppointment,
+  listMisDependientes,
 } from "wasp/client/operations";
 import { toast } from "../../client/hooks/use-toast";
 import { Button } from "../../client/components/ui/button";
@@ -67,6 +68,7 @@ export function RequestAppointmentModal({
   const [debouncedDate, setDebouncedDate] = useState("");
   const [time, setTime] = useState("");
   const [reason, setReason] = useState("");
+  const [familiarDependienteId, setFamiliarDependienteId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedCita, setSubmittedCita] = useState<any | null>(null);
 
@@ -99,6 +101,22 @@ export function RequestAppointmentModal({
     { enabled: hasSlotParams, staleTime: 30_000, refetchOnWindowFocus: false }
   );
 
+  const { data: dependientesData } = useQuery(
+    listMisDependientes,
+    {},
+    { enabled: open, staleTime: 60_000, refetchOnWindowFocus: false },
+  );
+
+  const dependientes: any[] = Array.isArray(dependientesData)
+    ? dependientesData
+    : [];
+  const selectedDependiente = dependientes.find(
+    (d) => d.id === familiarDependienteId,
+  );
+  const dependienteLabel = selectedDependiente
+    ? `${selectedDependiente.firstName} ${selectedDependiente.lastName}`
+    : "";
+
   const requestAppointmentFn = useAction(requestPatientAppointment);
 
   const resetForm = () => {
@@ -107,6 +125,7 @@ export function RequestAppointmentModal({
     setDate("");
     setTime("");
     setReason("");
+    setFamiliarDependienteId("");
     setIsSubmitting(false);
     setSubmittedCita(null);
   };
@@ -182,6 +201,7 @@ export function RequestAppointmentModal({
         scheduledAt: scheduledAt.toISOString(),
         durationMinutes: 30,
         reason: reason.trim() || "Consulta médica general",
+        familiarDependienteId: familiarDependienteId || null,
       });
 
       setSubmittedCita({
@@ -191,11 +211,12 @@ export function RequestAppointmentModal({
         date,
         time,
         reason: reason.trim() || "Consulta médica general",
+        patientLabel: dependienteLabel || "",
       });
 
       toast({
         title: "✅ Solicitud de Cita y Asignación Registrada",
-        description: `Tu cita con ${selectedDoctor?.fullName || "el médico"} ha sido agendada y el profesional ha sido asignado a tu ficha clínica.`,
+        description: `La cita con ${selectedDoctor?.fullName || "el médico"} ha sido agendada${dependienteLabel ? ` a nombre de ${dependienteLabel}` : ""}.`,
       });
 
       if (onDone) {
@@ -233,12 +254,20 @@ export function RequestAppointmentModal({
                   ¡Cita agendada y médico asignado con éxito!
                 </h4>
                 <p className="text-xs text-muted-foreground">
-                  Tu turno ha quedado registrado en la agenda médica y el profesional podrá acceder a tus antecedentes para la atención.
+                  El turno ha quedado registrado en la agenda médica. La ficha clínica y la autorización siguen asociadas al titular.
                 </p>
               </div>
             </div>
 
             <div className="rounded-xl border border-outline-variant/60 bg-surface-container/40 p-4 space-y-2.5 text-xs">
+              {submittedCita.patientLabel && (
+                <div className="flex justify-between py-1 border-b border-outline-variant/40">
+                  <span className="text-muted-foreground">Paciente atendido:</span>
+                  <span className="font-semibold text-foreground">
+                    {submittedCita.patientLabel}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between py-1 border-b border-outline-variant/40">
                 <span className="text-muted-foreground">Médico:</span>
                 <span className="font-semibold text-foreground">
@@ -296,10 +325,43 @@ export function RequestAppointmentModal({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 py-2">
-            {/* 1. Selección de Médico */}
+            {/* 1. Titular o dependiente */}
+            <div className="space-y-1.5">
+              <Label htmlFor="cita-paciente" className="text-xs font-semibold text-foreground">
+                1. ¿Para quién es la cita? *
+              </Label>
+              <Select
+                value={familiarDependienteId || "yo"}
+                onValueChange={(val) =>
+                  setFamiliarDependienteId(val === "yo" ? "" : val)
+                }
+              >
+                <SelectTrigger
+                  id="cita-paciente"
+                  className="border-outline-variant bg-surface-container/60 text-xs h-10"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="border-outline-variant bg-surface text-xs">
+                  <SelectItem value="yo">Para mí (titular)</SelectItem>
+                  {dependientes.map((dep: any) => (
+                    <SelectItem key={dep.id} value={dep.id}>
+                      {dep.firstName} {dep.lastName} · {dep.parentesco}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {dependientes.length === 0 && (
+                <p className="text-[11px] text-muted-foreground">
+                  Para agendar a nombre de un familiar, regístralo primero en la pestaña “Dependientes”.
+                </p>
+              )}
+            </div>
+
+            {/* 2. Selección de Médico */}
             <div className="space-y-1.5">
               <Label htmlFor="doctor-select" className="text-xs font-semibold text-foreground">
-                1. Selecciona Profesional Médico *
+                2. Selecciona Profesional Médico *
               </Label>
               <div
                 className="flex flex-wrap gap-1.5 pb-0.5"
@@ -378,10 +440,10 @@ export function RequestAppointmentModal({
               )}
             </div>
 
-            {/* 2. Selección de Fecha (calendario visual) */}
+            {/* 3. Selección de Fecha (calendario visual) */}
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-foreground">
-                2. Fecha deseada *
+                3. Fecha deseada *
               </Label>
               <MonthCalendar
                 selected={date || undefined}
@@ -393,7 +455,7 @@ export function RequestAppointmentModal({
               />
             </div>
 
-            {/* 3. Selección de Horario (Disponibilidad en tiempo real) */}
+            {/* 4. Selección de Horario (Disponibilidad en tiempo real) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-semibold text-foreground">
@@ -488,10 +550,10 @@ export function RequestAppointmentModal({
               )}
             </div>
 
-            {/* 4. Motivo de la Cita */}
+            {/* 5. Motivo de la Cita */}
             <div className="space-y-1.5">
               <Label htmlFor="appointment-reason" className="text-xs font-semibold text-foreground">
-                4. Motivo de consulta (opcional)
+                5. Motivo de consulta (opcional)
               </Label>
               <Textarea
                 id="appointment-reason"

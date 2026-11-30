@@ -28,6 +28,9 @@ export type AuditAction =
   | "PRINT_EPICRISIS"
   | "UPDATE_NOTE_CIE11"
   | "UPDATE_EPICRISIS_CIE11"
+  | "UPLOAD_DOCUMENT"
+  | "VIEW_DOCUMENT"
+  | "DELETE_DOCUMENT"
   | "ADMIN_MANAGE_USER"
   | "ADMIN_MANAGE_ROLE"
   | "ADMIN_MANAGE_DATA";
@@ -38,7 +41,8 @@ export type AuditResourceType =
   | "EPICRISIS"
   | "CITA"
   | "USER"
-  | "SYSTEM";
+  | "SYSTEM"
+  | "DOCUMENT";
 
 export interface CreateAuditEntryArgs {
   userId: string;

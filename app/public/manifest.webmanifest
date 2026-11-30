@@ -1,0 +1,35 @@
+{
+  "name": "DoctorIA · Portal Clínico",
+  "short_name": "DoctorIA",
+  "description": "Portal de salud con historial clínico asistivo, citas y documentos.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0b0f",
+  "theme_color": "#6a1239",
+  "lang": "es",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "/pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mis citas",
+      "short_name": "Citas",
+      "url": "/patient/dashboard"
+    }
+  ]
+}

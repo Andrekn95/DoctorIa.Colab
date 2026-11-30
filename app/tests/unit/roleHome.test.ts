@@ -6,8 +6,8 @@ describe("getRoleHomePath", () => {
     expect(getRoleHomePath(null)).toBe("/login");
   });
 
-  it("médico → asistente de voz (única entrada por CTA)", () => {
-    expect(getRoleHomePath("medico")).toBe("/clinical/voice");
+  it("médico → pacientes", () => {
+    expect(getRoleHomePath("medico")).toBe("/clinical/patients");
   });
 
   it("admin → pacientes (nunca voice: RoleGuard lo rebotaría)", () => {

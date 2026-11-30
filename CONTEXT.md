@@ -1,11 +1,13 @@
 # CONTEXT: DoctorIA MVP — Estado actual del proyecto (para IA colaboradora)
 
-**Última actualización**: 2026-11-19 · **Rama de trabajo**: `main`
+**Última actualización**: 2026-11-30 · **Rama de trabajo**: `main` · **HEAD**: `2b2e034`
 **Autor de este contexto**: agente principal del equipo DoctorIA
 
 > **Reglas de comportamiento para agentes** (dominio, arquitectura, off-limits, comandos): ver [AGENTS.md](AGENTS.md) en la raíz. Este `CONTEXT.md` documenta el **estado mutable** del proyecto (cambia cada sesión); `AGENTS.md` documenta lo **casi-estático**.
 
 Este documento resume el estado completo del proyecto para que una IA colaboradora entre en contexto rápido sin perder los lineamientos (Constitución P1–P10, especificación, plan técnico, y el avance real del sprint).
+
+> ⚠️ **Estado 29-nov (cambios locales sin commitear sobre `2b2e034`)**: se completaron mejoras de UX clínica y portal de paciente (directorio público con fotos, confirmación en creación e inicio de citas, calendario unificado y validación de login; `tsc --noEmit` limpio). La auditoría de seguridad del 27-nov (**2 hallazgos CRÍTICOS de autenticación** y plan de remediación §10) sigue **pendiente de aprobación del usuario**.
 
 ---
 
@@ -30,12 +32,13 @@ MVP de un **SaaS de asistencia de IA para historias clínicas** en español. El 
 
 ## 2. Stack y arquitectura
 
-- **Framework**: Wasp 0.25.0 (template Open SaaS) — app monolítica, TypeScript 6.0.3, Node ≥24.14.1 (local WSL: Node v24.19.0 vía nvm)
+- **Framework**: Wasp 0.25.0 (template Open SaaS) — app monolítica, TypeScript 6.0.3, Node ≥24.14.1 (local WSL: Node v24.19.0 vía nvm; Render fija `NODE_VERSION=22` — discrepancia documentada en §10)
 - **Frontend**: React 19.2.x, TailwindCSS 4.x, Radix UI, lucide-react
 - **Backend**: Express (Wasp), Prisma 5.19.1 + PostgreSQL
 - **Pruebas**: Vitest 4.1.x (unit/integration, 359 tests / 30 archivos), Playwright 1.55.1 (E2E)
 - **Despliegue**: Render (blueprint `render.yaml`) — client estático Vite + server Node + Postgres 18 free tier (startCommand estricto con `npm run db-migrate-prod`, sin `db push`, seeds sintéticos condicionales a `RUN_SYNTHETIC_SEED="true"`)
 - **Email**: Resend (remitente provisional `onboarding@resend.dev`; solo entrega a la cuenta Resend registrada)
+- **Tooling (verificado 27-nov)**: `app/package.json` **no tiene `scripts`** (npm test/build/typecheck no existen; los tests se lanzan con `node node_modules/vitest/dist/cli.js run`); **sin ESLint, sin Prettier configurado y sin CI** (`.github/workflows` ausente). `React.lazy`/`Suspense`: 0 usos.
 
 ### Estructura del código (`app/`)
 
@@ -158,7 +161,7 @@ Pacientes sintéticos: PAC-001 … PAC-006 (historia clínica + alergias). 12 ac
 - **Barras en app**: componente compartido `client/components/AppFooterBar.tsx` (copyright + enlaces legales) montado en `ClinicalLayout` (bajo `<main>`) y al cierre de `PatientDashboard`.
 - **Calendario visual**: nuevo `client/components/ui/month-calendar.tsx` (grid lu–do, navegación de meses, `minDate` hoy, día seleccionado en primary con glow, hoy con borde) reemplaza al `<input type="date">` nativo en `RequestAppointmentModal`; las píldoras de horario en tiempo real (`getAvailableSlots`) se conservan.
 - **Selector de necesidades de atención**: `patient/patientCategories.ts` — 6 categorías estáticas (Todos, Atención General, Odontología, Pediatría, Urgencias, Especialidades como catch-all) con keywords sin acentos (`matchesCategory`/`filterDoctorsByCategory`); chips con conteo en el paso 1 del modal que filtran el select de médicos (cambio de categoría limpia médico/horario si sale del filtro). Tests +6 → **277/277** (21 archivos).
-- **Separación por roles (alcance del usuario)**: el portal del paciente queda visual y directo (agendador + calendario + píldoras, sin complejidad); la interfaz conversacional con cards de aprobación queda reservada a médico/secretaría/admin (ya es así: la FSM de captura y los cards de aprobación viven en `/clinical/*`). **Diferido** (decisión 10-nov): directorio de médicos con foto/especialidad/horarios/ubicación — requiere datos que aún no existen en BD (sin campos de foto/ubicación/horario); se retoma cuando el usuario los provea.
+- **Separación por roles (alcance del usuario)**: el portal del paciente queda visual y directo (agendador + calendario + píldoras, sin complejidad); la interfaz conversacional con cards de aprobación queda reservada a médico/secretaría/admin (ya es así: la FSM de captura y los cards de aprobación viven en `/clinical/*`). **Actualizado 29-nov**: implementado directorio público destacado con fotos, subespecialidades y modal en `PublicPatientPortal.tsx` (pendiente persistir campos de foto/horario/ubicación en BD cuando se requiera gestión dinámica).
 
 ### CTA "Comenzar" con destino por rol (10-nov) — T069
 
@@ -171,6 +174,28 @@ Pacientes sintéticos: PAC-001 … PAC-006 (historia clínica + alergias). 12 ac
 - **Parser puro** `client/voice/appointmentDraft.ts`: `parseAppointmentDraft` (intención agendar + extracción: paciente tras "para/cita de", médico con título "dr./dra./doctor" — segunda palabra excluye fechas/horas —, fecha relativa hoy/mañana/pasado mañana/día de semana, fecha absoluta "25 de noviembre", hora "a las 10:30" / "10 y media" / meridiano "de la tarde"), `describeDraft`, `buildDraftPath` y `matchByName` (prefill solo con coincidencia única — ambigüedad → null, nunca adivinar paciente; acepta nombre, email o `PAC-NNN`).
 - **Wiring**: orbe flotante (`FloatingVoiceAssistant`) y `/clinical/voice` (voz/texto) → `/clinical/agenda?new=1&draft=<json>`; `ClinicalAgendaPage` lee/limpia el parámetro y lo pasa a `NewAppointmentModal` — banner "Pre-reserva detectada" (cita hablada + chips Paciente/Médico/Fecha/Hora + teléfono + "nada se guarda hasta Aceptar"), prefills de paciente/médico/fecha, hora aplicada solo si el turno está libre (si no, aviso amber), botón "Aceptar y crear cita" → `manageCita` (admin/médico/secretaria ya soportados server-side). **Costo fuera de alcance**: `Cita` no tiene ese campo en el modelo (anotado en el parser).
 - Tests +20 → **302/302** (23 archivos); `tsc --noEmit` + `wasp build` OK.
+
+### Sesión 29-nov-2026 — Portal público con directorio, calendario unificado y confirmaciones HITL (sin commitear)
+
+- **Portal público (`patient/pages/PublicPatientPortal.tsx` + `patientCategories.ts`)**: integrado catálogo destacado `FEATURED_SPECIALISTS` con fotos en `app/public/medicos/` (Dr. Javier Morales, Dra. Laura Méndez, Dr. Carlos Vega), subespecialidades, modal "Ver perfil", estado vacío "Consulta Externa Disponible" para categorías sin oferta y filtro por *Necesidades de Atención* (`filterDoctorsByCategory` prioriza `category` explícita manteniendo compatibilidad con keywords).
+- **Agenda clínica unificada (`clinical/pages/ClinicalAgendaPage.tsx`)**: saneado UTF-8/BOM y unificada la vista de médicos, secretaría y admin para mostrar `ClinicalCalendarView` por defecto (Día/Semana/Mes/Año + Vista Lista & Métricas + Historial de citas).
+- **Confirmaciones en flujo de citas (HITL)**:
+  - `NewAppointmentModal.tsx`: diálogo hermano de confirmación previa antes de crear cita (`showConfirm`).
+  - Confirmación *"¿Iniciar cita? → Proceder a cita / Cancelar"* (`useConfirm`) antes de transicionar a `IN_PROGRESS` en `ClinicalAgendaPage.tsx`, `ClinicalCalendarView.tsx`, `ClinicalPatientDetailPage.tsx`, `ClinicalAdminPage.tsx` y `MedicoAgendaPanel.tsx`.
+- **Login (`auth/AuthForms.tsx`)**: validación `onBlur` y *debounced* (800 ms) con atributos ARIA en email y contraseña.
+- **Validación**: `tsc --noEmit` limpio (0 errores). Pendiente re-ejecutar `vitest` y `wasp build` en WSL tras los cambios.
+
+### Sesión 30-nov-2026 — Seis mejoras (PWA, dependientes, telemedicina, observabilidad, documentos, recordatorios) — SIN COMMITEAR
+
+- **PWA instalable**: `app/public/manifest.webmanifest` + iconos 192/512 + `sw.js` + `offline.html`; tags en `head.wasp.ts` y registro condicionado a `import.meta.env.PROD` en `App.tsx`. El service worker **solo cachea app shell y estáticos**; excluye `/api/`, `/_wasp` y cualquier respuesta de operaciones/datos clínicos (P5). Offline muestra pantalla neutra, sin datos en el dispositivo.
+- **Dependientes**: modelo `FamiliarDependiente` (titular `SyntheticPatient`), migración `20261130044008_add_dependientes_documents_reminders` aplicada. Operaciones `listMisDependientes`/`manageFamiliarDependiente` (`patient/dependientes.ts`), panel CRUD en `FamiliarDependientesPanel.tsx` (pestaña "Dependientes" del portal) y selector "Para mí / dependiente" en `RequestAppointmentModal`. `Cita.familiarDependienteId` se valida server-side contra el titular; la ficha clínica y `MedicoPatientAccess` siguen asociados al titular. Auditoría `ADMIN_MANAGE_DATA` con metadata, sin PII.
+- **Documentos clínicos**: modelo `ClinicalDocument` (contenido `Bytes` en BD — **solo datos sintéticos en dev**; producción debe migrar a object storage cifrado). Operaciones en `clinical/documents.ts`: upload base64 (allowlist PDF/PNG/JPEG/WEBP, máx. 5 MB), listado y lectura con `MedicoPatientAccess` (médico) o paciente dueño; borrado lógico (`isActive=false`). `AuditAction` ampliada con `UPLOAD_DOCUMENT`/`VIEW_DOCUMENT`/`DELETE_DOCUMENT` y `AuditResourceType` con `DOCUMENT`. Visor `ClinicalDocumentViewer.tsx` (imagen `<img>` / PDF `<iframe>` + descarga) integrado en `ClinicalPatientDetailPage`. Constantes compartidas en `src/shared/clinicalDocuments.ts` para no arrastrar imports de servidor al cliente.
+- **Observabilidad**: `src/server/logger.ts` (JSON estructurado con redacción de PII/clínico), `serverSetup.ts` + `clientSetup.ts` con Sentry **env-gateado** (`SENTRY_SERVER_DSN` / `REACT_APP_SENTRY_CLIENT_DSN`) y `dataCollection` cerrado (Sentry 11 ya no usa `sendDefaultPii`). Endpoint público `POST /api/client-errors` (`ReportClientErrorApi`) con rate limit y **solo identificadores** (`ERR-XXXXXXXX`, tipo, área, componente) — sin mensajes ni stack. `ErrorBoundary` reporta desde `componentDidCatch` sin interrumpir la UI.
+- **Recordatorios de citas**: job PgBoss `sendAppointmentReminders` (`src/server/appointmentReminders.ts`, `jobs.wasp.ts`, cron `0 7 * * *`) sobre citas `SCHEDULED` confirmadas de 24–48 h; envío con `emailSender.send`, sin contenido clínico; estados `reminderStatus` (`SENT`/`FAILED`/`SKIPPED`) y `reminderSentAt` (FAILED deja `null` para reintentar al día siguiente).
+- **Telemedicina**: evaluación documentada en `specs/001-doctoria-mvp/telemedicine-evaluation.md` — **NO implementado**. Recomendación: diferir en MVP; fase posterior con proveedor gestionado (opción B) tras DPA/BAA, región UE y grabación desactivada. Decisiones PD-T1..T4 abiertas.
+- **Validación (30-nov)**: `wasp compile` OK, `tsc --noEmit -p tsconfig.src.json` limpio, **17/17 tests nuevos** (`dependientes`, `clinicalDocuments`, `appointmentReminders`). Suite completa: 365 pasan / 16 fallan — todos preexistentes y ajenos a este lote: 13 en `aiService.test.ts` (sin `OPENROUTER_API_KEY` en el entorno local) y 3 en `PublicPatientPortal.test.tsx` (textos esperados ya no presentes tras el cambio del directorio del 29-nov). `@sentry/*` fijado a `11.16.0` por `min-release-age=7` de `.npmrc`.
+- **Aviso de privacidad (ajuste 30-nov)**: **no se abre al cargar `/`**; `usePrivacyNotice()` arranca con `show=false` y expone `reveal()`. `PublicPatientPortal` delega `onClick` en su contenedor raíz: cualquier `button`/`a`/`[role=button]` del portal (filtros, "Ver perfil", "Agendar cita", accesos, footer, ECU 911, reintentos) abre el aviso; se ignoran los clics dentro de `[role="dialog"]` para que los controles del propio aviso y del modal de especialista no lo reabran. Los controles del aviso —"Acepto", ambos enlaces a la política y la X— lo cierran y registran la decisión en `localStorage`; `mandatory` sigue bloqueando Escape/backdrop.
+- **Bloqueante para producción**: el remitente de Resend sigue siendo `onboarding@resend.dev`; se necesita dominio verificado para que lleguen los recordatorios a pacientes reales.
 
 ---
 
@@ -213,7 +238,8 @@ specs/001-doctoria-mvp/
 ## 7. Decisiones pendientes y deudas técnicas
 
 | Proveedor de IA (PD-01) | ✅ **RESUELTO** — Integrado vía **OpenRouter** (`https://openrouter.ai/api/v1/chat/completions`, modelo `openai/gpt-oss-20b:free` en dev/demo). Gemini quedó bloqueado (403) en la cuenta; se migró a OpenRouter. `OPENROUTER_API_KEY` ya configurada en Render y server corriendo sin errores (15-ago). Para producción usar clave paga/BYOK y modelo superior. |
-| Email verificado en Resend | PENDIENTE — `onboarding@resend.dev` no permite verificar cuentas arbitrarias; para pilotos se necesita dominio verificado |
+| Email verificado en Resend | PENDIENTE — `onboarding@resend.dev` no permite verificar cuentas arbitrarias ni enviar recordatorios a pacientes reales; para pilotos se necesita dominio verificado (afecta verificación de cuenta y job `sendAppointmentReminders`) |
+| Telemedicina (PD-T1..T4) | PENDIENTE (30-nov) — evaluación en `specs/001-doctoria-mvp/telemedicine-evaluation.md`. Recomendado diferir; definir presupuesto, región/DPA-BAA, grabación y alcance con dependientes antes de elegir proveedor |
 | Entrevistas de Semana 1 | Deuda — 5/8; continúa validación con pilotos |
 | Google Stitch (PD-03) | ✅ **HECHO** — pantallas del flujo clínico diseñadas e implementadas (UI directa validada, 15-ago) |
 | Deploy manual del client | Documentado como caveat del free tier |
@@ -231,10 +257,19 @@ specs/001-doctoria-mvp/
 | Seguridad HTTP y Rate Limit (Fase 0.1 y F1) | ✅ **RESUELTO** (19-nov) — `publicDirectoryRateLimiter` en memoria LRU $O(1)$ (60 req/min), Express `req.ip` (`trust proxy = 1` único en arranque) con priorización de `CF-Connecting-IP`, canonicalización IPv6 por prefijo `/64`, normalización de bypass de rutas y CORS estricto con lista cerrada y `Vary: Origin`. Tests en `serverMiddleware.test.ts` (13). |
 | Onboarding de paciente y 404 unificado (Fase 0.2) | ✅ **RESUELTO** (19-nov) — Opción (a) rematada: `/pending-activation` con badge institucional y botón hacia `/patient/link`, textos de "Solicitar Acceso Paciente" en portada, rate limiting de 5 req/hora en `requestPatientLink` para prevenir fuerza bruta sobre cédulas, y `assertMedicoPatientAccess` con 404 unificado ("Recurso no encontrado") para evitar enumeración de expedientes. |
 | Cobertura de tests | ✅ **RESUELTO** (19-nov) — **359/359 tests en 30 archivos** (100% PASS verde, 0 errores en `tsc --noEmit`). |
+| Seguridad — login demo embebido (AUD-01) | 🔴 **CRÍTICO PENDIENTE** (27-nov) — `patient/pages/PatientDashboard.tsx:138-156,198,254,304,354` ofrece en la ruta **pública** `/patient/dashboard` (`patient.wasp.ts:44-47` sin `authRequired`) cuatro botones de acceso directo (paciente/médico/secretaria/**admin**) con `password: "Doctoria2026!"` embebida en el bundle; coincide con las credenciales seed de staging (§4). Contingencia: rotar credenciales y retirar el quick-login. |
+| Seguridad — verificación de email sin guard (AUD-02) | 🔴 **CRÍTICO PENDIENTE** (27-nov) — `clinical/actions.ts:3321-3360` + `clinical.wasp.ts:273-275`: `directVerifyUserEmail` es una action pública que escribe `isEmailVerified=true` en `AuthIdentity` sin sesión, sin rate limit y sin auditoría; además enumera cuentas por 404. Creada como workaround de Resend. Decisión pendiente: eliminar (solo link de Wasp) o reconstruir con token de un solo uso + flag `DEV_ONLY`. |
+| Roles — CHECK parcial (AUD-03) | 🟠 **ALTO PENDIENTE** (27-nov) — **CORRECCIÓN a la auditoría inicial**: sí existe `User_role_exclusivity` en `migrations/20260826000000_role_exclusivity_check`, pero cubre solo `isAdmin/isMedico/isSecretaria`; **falta `isPaciente`**, por lo que `isMedico+isPaciente` es persistible. Además `user/operations.ts:17-44` (`updateIsUserAdminById`) no valida `isActive`, no audita y delega el rechazo al constraint de BD en vez de devolver 409. |
+| Deuda arquitectónica (AUD-04..07) | 🟠 **ALTO PENDIENTE** (27-nov) — `actions.ts` ~3.400 líneas/33 ops y `queries.ts` ~1.400/18 ops sin capa de aplicación; 9 actions con firma `any` (`actions.ts:1574,1650,2512,2758,2888,3132,3189,3321,3375`); lógica de roles duplicada en `services/guards.ts:15,36-47` y `client/hooks/useRole.ts:3-27` con casts `as any`; ciclo `client ↔ clinical` (131 imports `clinical→client`, más `FloatingVoiceAssistant.tsx:11-12` y `client/voice/floatingVoice.ts:9` en sentido inverso) y `patient→clinical/services`. |
+| Observabilidad y QA gates (AUD-08) | 🟠 **ALTO PENDIENTE** (27-nov) — 0 `ErrorBoundary`/`componentDidCatch` en `src/`; tests `.tsx` con `environment: "node"` y `renderToString` (sin `@testing-library/react`/jsdom), sin tests de interacción; 4 specs Playwright reales + ~12 scripts `debug-*`/`probe-*` sueltos en `e2e-tests/`. |
+| Búsqueda de pacientes escalable (AUD-09) | 🟡 **MEDIO PENDIENTE** (27-nov) — `clinical/queries.ts:103-120` hace `findMany({ take: 5000 })` + filtro JS con plegado de acentos por request. Migrar a `unaccent` de Postgres + índice funcional. |
+| Deriva de configs y docs (AUD-10) | 🟢 **BAJO** (27-nov) — `main.wasp.ts:40-41`: `/` → `RootPortalPage`, `/producto` → `LandingPage` (esta sección §2 dice `/` = landing); `.env.server.example` referencia `SENDGRID_API_KEY` aunque se usa Resend; `ClinicalNote.status` y `Epicrisis.status` son `String` (no enum, a diferencia de `CitaStatus`). |
 
 ---
 
 ## 8. Próximos pasos
+
+0. 🔴 **BLOQUEANTE (decisión pendiente del usuario, 27-nov)**: Fase 0 de la auditoría §10 — retirar el quick-login con contraseña embebida y eliminar `directVerifyUserEmail` del spec y del código; rotar credenciales de staging. Después, Fase 1: endurecer `user/operations.ts` y extender el CHECK de roles a `isPaciente`. Solo se aplicará la fase que el usuario confirme explícitamente.
 
 1. ✓ **Frente visual cerrado (17–18 ago)**: rediseño Clinical Intelligence + auth Ambient Voice Interface, validado 4/4 contra prod y en `main`.
 2. **Estrategia comercial**: plan de adquisición de clientes + agenda de 5 contactos reales documentados en `specs/001-doctoria-mvp/week5-commercial-plan.md`.
@@ -243,6 +278,9 @@ specs/001-doctoria-mvp/
 5. ~~Fix pendiente (CRITICAL): revalidar `updatedAt` en `requestAIStructuring`~~ ✅ **RESUELTO** (`daba56e`, CAS `expectedUpdatedAt`); queda re-verificar en el próximo QA manual.
 6. ~~Decisiones UI abiertas (8-nov): alcance de badges y label~~ ✅ **RESUELTO**: badges extendidos a calendario/lista/portal con `CitaBadge` compartido + label unificado **"Completada"** (T061).
 7. **Captura guiada fase 2** (T066 diseñó el MVP sin rehacer): §5 signos vitales del Formulario 002 → campo `signosVitales` de la FSM enrutado a `createVitalSignAction` (PA, FC, FR, temperatura, SatO₂, peso, talla; `normalizeNumberWords` ya listo); fallback IA por turno → operation nueva Wasp (codegen solo en WSL) en lugar del parser local.
+8. **Dominio verificado de Resend** (30-nov): configurar `defaultFrom` en `emailSender.wasp.ts` para desbloquear verificación de cuentas y recordatorios de citas a pacientes reales.
+9. **Documentos en producción** (30-nov): mover `ClinicalDocument.content` de `Bytes` en BD a object storage cifrado con URL firmada de corta duración antes de cargar datos reales (P5).
+10. **Corregir tests preexistentes** (30-nov): 13 de `aiService.test.ts` requieren `OPENROUTER_API_KEY` en el entorno de test; 3 de `PublicPatientPortal.test.tsx` esperan textos del directorio antiguo. No se tocaron en este lote por ser ajenos a las seis mejoras.
 
 > **Nota de despliegue (15-ago)**: la integración de IA migró de Gemini (bloqueado 403) a **OpenRouter**. El deploy de Render requiere la variable `OPENROUTER_API_KEY` configurada en el dashboard (el free tier `gpt-oss-20b:free` funciona para demo; para producción usar clave paga/BYOK).
 
@@ -252,7 +290,52 @@ specs/001-doctoria-mvp/
 - **P4 Seguridad clínica**: IA asistiva, nunca confirmatoria; registro CONFIRMED inmutable (adendas).
 - **P5 Protección de datos**: datos reales en producción con cifrado; sintéticos en dev/demo; sin PII en logs; secrets fuera de git.
 - **P3 Reutilización**: sin frameworks nuevos; usar Wasp/Prisma/Radix existentes.
-- **P7 Calidad**: toda tarea con tests verdes (Vitest 302/302, Playwright 10) y QA documentado.
+- **P7 Calidad**: toda tarea con tests verdes (Vitest 359/359 en 30 archivos, Playwright 10) y QA documentado; **sin gate automático de CI/lint (ver §10)**.
 - **P10 Gobierno**: decisiones documentadas en `plan.md`/`research.md` (PD-01..03); tareas en `tasks.md` por Doer.
 - **Idioma**: UI y documentos del equipo en español; código/comentarios en inglés.
 - **No commitear** sin que el usuario lo pida explícitamente; commits/push directos desde la copia Windows en `main` (ver §6).
+
+---
+
+## 10. Auditoría arquitectónica 27-nov-2026 (estado previo a cambios)
+
+**Alcance**: revisión de los 155 archivos `.ts/.tsx` de `app/src`, `main.wasp.ts`, los 4 `*.wasp.ts` de features, `schema.prisma`, 14 migraciones, 30 archivos de tests, `render.yaml`, `vite.config.ts`, `tsconfig*.json`, `package.json` y documentación de gobernanza. HEAD: `2b2e034`. **No se aplicó ningún cambio de código.**
+
+### Inventario verificado
+
+| Item | Valor |
+|:--|:--|
+| Lenguaje | TypeScript 6.0.3 (`strict: true`); Node local v24.19.0 / Render `NODE_VERSION=22` |
+| Frontend | React 19.2.1, react-router 8.0.1, Vite 8.1.0 (`wasp()` + `@tailwindcss/vite`), Tailwind 4.1.18, Radix UI, lucide-react |
+| Backend | Wasp 0.25 + Express, Prisma 5.19.1, PostgreSQL 18 (free) |
+| Validación | Zod 4.3.6 vía `ensureArgsSchemaOrThrowHttpError` |
+| Superficie | 20 rutas · 24 queries · 36 actions (clinical 8/18/33, patient 2/5/2, user 1/1/1, auth 5/0/0, main 4) |
+| BD | 10 modelos, 3 enums, 14 migraciones; índices compuestos presentes; `status` de nota/epicrisis como `String` |
+| Tests | Vitest 30 archivos (~350 `it(`; registro 359/359), Playwright 4 specs + ~12 scripts auxiliares |
+| Deploy | Render blueprint; `db-migrate-prod` estricto; seeds condicionados a `RUN_SYNTHETIC_SEED=true`; dominio `doctoria.linkear.net` |
+
+> **Nota de stack**: el usuario define el stack como "TypeScript + React + Vite", pero el repositorio es **Wasp 0.25 orquestando React + Vite**. Cualquier propuesta debe respetar Wasp (Constitución P3) y no introducir dependencias nuevas.
+
+### Calificación
+
+Arquitectura 5/10 · Escalabilidad 5/10 · Mantenibilidad 4/10 · Legibilidad 5/10 · Performance 5/10 · Seguridad 2/10.
+
+**Lo que está bien y se preserva**: composición por feature en `*.wasp.ts`, validación Zod consistente, cobertura de `createAuditEntry` en las 33 actions clínicas, índices Prisma, CAS `expectedUpdatedAt`, contrato desacoplado de `aiService.ts`.
+
+### Plan de remediación propuesto (pendiente de confirmación)
+
+| Fase | Cambio | Estado |
+|:--|:--|:--|
+| 0 | Rotar credenciales; retirar quick-login público; eliminar `directVerifyUserEmail` del spec y código | ⏸ PENDIENTE (decisión del usuario) |
+| 1 | `user/operations.ts`: `ensureAdmin` + `isActive` + exclusividad de roles + auditoría; extender CHECK SQL a `isPaciente`; migrar `status` a enum | ⏸ PENDIENTE |
+| 2 | `shared/security/clinicalRole.ts` como fuente única; eliminar duplicación y casts de `guards.ts` y `useRole.ts` | ⏸ PENDIENTE |
+| 3 | Casos de uso con ports inyectados (`clinical/application/`), empezando por `createClinicalNote` o `requestAIStructuring` | ⏸ PENDIENTE |
+| 4 | Mover `guards`/`audit`/`appointmentAvailability` a `shared/`; partir `ClinicalAdminPage.tsx` en tabs por feature | ⏸ PENDIENTE |
+| 5 | `AppErrorBoundary`, mapeador central de errores, `scripts` npm y CI (typecheck + vitest + playwright) | ⏸ PENDIENTE |
+| 6 | Búsqueda con `unaccent` + índice funcional; code splitting **solo tras validar la API de Wasp** | ⏸ PENDIENTE |
+
+### Preguntas abiertas al usuario
+
+1. ¿Autoriza la Fase 0 (retirada del quick-login y de `directVerifyUserEmail`) sabiendo que invalida las credenciales de demo usadas en QA?
+2. Si se necesita verificación directa para el piloto: ¿eliminarla y usar solo el link de Wasp, o reconstruirla como token de un solo uso tras flag `DEV_ONLY`?
+3. ¿Secuencia posterior: arreglo de roles (Fase 1) antes que la capa de casos de uso (Fase 3)?

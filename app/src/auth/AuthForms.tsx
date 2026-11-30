@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { useNavigate } from "react-router";
 import {
@@ -42,6 +42,39 @@ const hvqInputClass =
 const hvqCapsuleLinkClass =
   "flex items-center justify-center whitespace-nowrap rounded-full border-2 border-white bg-transparent px-2 py-2.5 text-center text-xs font-medium text-white transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:text-sm";
 
+// Recovery link: same height as the input field (h-12 rounded-xl ≈ 48px)
+const hvqRecoveryLinkClass =
+  "inline-flex h-[48px] items-center justify-center whitespace-nowrap rounded-full border-2 border-white bg-transparent px-2 py-1.5 text-center text-xs font-medium leading-none text-white transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:h-[48px] sm:text-sm";
+
+const LOGIN_VALIDATION_DELAY_MS = 800;
+
+function validateLoginEmail(value: string): string | null {
+  const emailValue = value.trim();
+  if (!emailValue) return "Ingresa tu correo electrónico.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+    return "Ingresa un correo electrónico válido.";
+  }
+  return null;
+}
+
+function validateLoginPassword(value: string): string | null {
+  if (!value) return "Ingresa tu contraseña.";
+  if (value.length < 8) return "La contraseña debe tener al menos 8 caracteres.";
+  if (!/\d/.test(value)) return "La contraseña debe contener al menos un número.";
+  return null;
+}
+
+function scheduleValidation(
+  timer: { current: ReturnType<typeof setTimeout> | null },
+  validate: () => void,
+): void {
+  if (timer.current !== null) clearTimeout(timer.current);
+  timer.current = setTimeout(() => {
+    timer.current = null;
+    validate();
+  }, LOGIN_VALIDATION_DELAY_MS);
+}
+
 export function LoginFormES() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
@@ -51,6 +84,37 @@ export function LoginFormES() {
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const emailValidationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const passwordValidationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleEmailBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+    if (emailValidationTimer.current !== null) {
+      clearTimeout(emailValidationTimer.current);
+      emailValidationTimer.current = null;
+    }
+    setEmailError(validateLoginEmail(event.target.value));
+  };
+
+  const handlePasswordBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+    if (passwordValidationTimer.current !== null) {
+      clearTimeout(passwordValidationTimer.current);
+      passwordValidationTimer.current = null;
+    }
+    setPasswordError(validateLoginPassword(event.target.value));
+  };
+
+  useEffect(() => {
+    return () => {
+      if (emailValidationTimer.current !== null) {
+        clearTimeout(emailValidationTimer.current);
+      }
+      if (passwordValidationTimer.current !== null) {
+        clearTimeout(passwordValidationTimer.current);
+      }
+    };
+  }, []);
 
   const directVerifyFn = useAction(directVerifyUserEmail);
 
@@ -59,9 +123,16 @@ export function LoginFormES() {
       setError("Ingresa primero tu correo para verificarlo.");
       return;
     }
+    if (!password) {
+      setError("Ingresa tu contraseña para verificar la cuenta.");
+      return;
+    }
     setVerifying(true);
     try {
-      const res: any = await directVerifyFn({ email: email.trim() });
+      const res: any = await directVerifyFn({
+        email: email.trim(),
+        password,
+      });
       setVerifyNotice(res?.message || "Cuenta verificada con éxito. Ya puedes ingresar con tu contraseña.");
       setError(null);
     } catch (err: any) {
@@ -73,6 +144,14 @@ export function LoginFormES() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (emailValidationTimer.current !== null) {
+      clearTimeout(emailValidationTimer.current);
+      emailValidationTimer.current = null;
+    }
+    if (passwordValidationTimer.current !== null) {
+      clearTimeout(passwordValidationTimer.current);
+      passwordValidationTimer.current = null;
+    }
     setError(null);
     setVerifyNotice(null);
     setLoading(true);
@@ -100,13 +179,28 @@ export function LoginFormES() {
             autoComplete="email"
             required
             placeholder="nombre@correo.com"
-            aria-describedby="login-email-help"
+            aria-describedby={emailError ? "login-email-error" : undefined}
+            aria-invalid={emailError ? "true" : "false"}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              const nextEmail = e.target.value;
+              setEmail(nextEmail);
+              setEmailError(null);
+              scheduleValidation(emailValidationTimer, () =>
+                setEmailError(validateLoginEmail(nextEmail)),
+              );
+            }}
+            onBlur={handleEmailBlur}
           />
-          <p id="login-email-help" className={hvqHelpClass}>
-            Usa el correo con el que te registraste.
-          </p>
+          {emailError && (
+            <p
+              id="login-email-error"
+              role="alert"
+              className="mt-1.5 text-xs font-medium text-red-400"
+            >
+              {emailError}
+            </p>
+          )}
         </div>
 
         <div>
@@ -121,9 +215,22 @@ export function LoginFormES() {
               autoComplete="current-password"
               required
               placeholder="Tu contraseña"
-              aria-describedby="login-password-help"
+              aria-describedby={
+                passwordError
+                  ? "login-password-error"
+                  : undefined
+              }
+              aria-invalid={passwordError ? "true" : "false"}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                const nextPassword = e.target.value;
+                setPassword(nextPassword);
+                setPasswordError(null);
+                scheduleValidation(passwordValidationTimer, () =>
+                  setPasswordError(validateLoginPassword(nextPassword)),
+                );
+              }}
+              onBlur={handlePasswordBlur}
             />
             <button
               type="button"
@@ -136,11 +243,16 @@ export function LoginFormES() {
               {showPassword ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
             </button>
           </div>
-          <p id="login-password-help" className={hvqHelpClass}>
-            Mínimo 8 caracteres, con al menos un número. Distingue mayúsculas y minúsculas.
-          </p>
         </div>
-
+        {passwordError && (
+          <p
+            id="login-password-error"
+            role="alert"
+            className="mt-1.5 text-xs font-medium text-red-400"
+          >
+            {passwordError}
+          </p>
+        )}
         {error && (
           <div
             role="alert"
@@ -175,16 +287,27 @@ export function LoginFormES() {
       <button
         type="submit"
         disabled={loading}
-        className="mt-6 w-full cursor-pointer rounded-full bg-white py-3.5 text-base font-bold text-[#8e183e] shadow-lg transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#7a1234] disabled:cursor-not-allowed disabled:opacity-70"
+        className="mt-6 w-full cursor-pointer rounded-full bg-gradient-to-br from-[#8e183e] to-[#7a1234] px-4 py-3.5 text-base font-bold text-white shadow-2xl transition-all duration-200 hover:translate-y-1 hover:shadow-xl active:translate-y-0 active:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8e183e] focus-visible:ring-offset-2 focus-visible:ring-offset-[#7a1234] group/data-[state=disabled]:cursor-not-allowed group/data-[state=disabled]:opacity-50 relative overflow-hidden"
       >
         {loading ? "Ingresando…" : "Iniciar sesión"}
+        <svg
+          className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/90 group-data-[state=disabled]:opacity-0 transition-transform duration-200 group-hover:rotate-180 group-data-[state=disabled]:transition-none"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M5 12h14M12 5l7 7-7 7" />
+        </svg>
       </button>
 
       <div className="mt-4 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
-        <WaspRouterLink to={routes.RequestPasswordResetRoute.to} className={hvqCapsuleLinkClass}>
+        <WaspRouterLink to={routes.RequestPasswordResetRoute.to} className="inline text-xs font-light text-white/70 transition hover:text-white underline whitespace-nowrap focus-visible:outline-none focus-visible:ring focus-visible:ring-white/70 m-0 p-0">
           Recuperar contraseña
         </WaspRouterLink>
-        <WaspRouterLink to={routes.SignupRoute.to} className={hvqCapsuleLinkClass}>
+        <WaspRouterLink to={routes.SignupRoute.to} className="inline text-xs font-light text-white/70 transition hover:text-white underline whitespace-nowrap focus-visible:outline-none focus-visible:ring focus-visible:ring-white/70 m-0 p-0">
           Regístrate
         </WaspRouterLink>
       </div>
@@ -236,7 +359,7 @@ export function SignupFormES() {
         await login({ email: email.trim(), password });
       } catch {
         try {
-          await directVerifyFn({ email: email.trim() });
+          await directVerifyFn({ email: email.trim(), password });
           await login({ email: email.trim(), password });
         } catch {
           // Continuar

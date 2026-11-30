@@ -23,5 +23,7 @@ export const serverEnvValidationSchema = defineEnvValidationSchema(
     ICD11_CLIENT_SECRET: z.string().optional(),
     // Lista de correos permitidos para el directorio público de especialistas (separados por coma)
     PUBLIC_DIRECTORY_EMAILS: z.string().optional(),
+    // Observabilidad: Sentry es opcional. Sin DSN se usa solo logging JSON.
+    SENTRY_SERVER_DSN: z.string().optional(),
   }),
 );

@@ -13,10 +13,10 @@ export function AppFooterBar({ className }: { className?: string }) {
         reservados.
       </span>
       <span className="flex gap-4">
-        <a href="#" className="transition-colors duration-200 hover:text-primary">
+        <a href="/privacidad" className="transition-colors duration-200 hover:text-primary">
           Política de Privacidad
         </a>
-        <a href="#" className="transition-colors duration-200 hover:text-primary">
+        <a href="/terminos" className="transition-colors duration-200 hover:text-primary">
           Términos de Servicio
         </a>
       </span>

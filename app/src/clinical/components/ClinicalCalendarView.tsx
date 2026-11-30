@@ -44,7 +44,7 @@ interface CalendarViewProps {
   onSelectCita?: (cita: any) => void;
   onNewCitaAtDate?: (date: Date) => void;
   onEditCita?: (cita: any) => void;
-  onRunTransition?: (citaId: string, status: string, label: string) => Promise<void>;
+  onRunTransition?: (citaId: string, status: string, label: string) => Promise<boolean | void>;
   busyCitaId?: string | null;
 }
 
@@ -676,8 +676,10 @@ export function ClinicalCalendarView({
                           type="button"
                           disabled={busyCitaId === selectedDetailCita.id}
                           onClick={async () => {
-                            await onRunTransition(selectedDetailCita.id, "IN_PROGRESS", "Iniciar atención");
-                            setSelectedDetailCita((prev: any) => prev ? { ...prev, status: "IN_PROGRESS" } : null);
+                            const ok = await onRunTransition(selectedDetailCita.id, "IN_PROGRESS", "Iniciar atención");
+                            if (ok !== false) {
+                              setSelectedDetailCita((prev: any) => prev ? { ...prev, status: "IN_PROGRESS" } : null);
+                            }
                           }}
                           className="text-xs bg-wine-600 hover:bg-wine-500 text-white h-8"
                         >

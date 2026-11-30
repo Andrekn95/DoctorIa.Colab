@@ -2,7 +2,7 @@
 // contracts/clinical-operations.md Â§2, Â§3, Â§5.
 
 import { HttpError, prisma } from "wasp/server";
-import { hashPassword } from "@wasp.sh/lib-auth/node";
+import { hashPassword, verifyPassword } from "@wasp.sh/lib-auth/node";
 import {
   createProviderId,
   createUser,
@@ -58,6 +58,11 @@ import {
   getActiveClinicalRole,
 } from "./services/guards";
 import { assertMedicoPatientAccess } from "./services/patientAccess";
+import {
+  assertVerificationAttemptAllowed,
+  clearVerificationAttempts,
+  registerVerificationFailure,
+} from "./services/verificationThrottle";
 import { createAuditEntry, type AuditAction } from "./services/audit";
 import { vitalSignInputSchema, validateVitalSignRanges } from "./services/vitalSigns";
 import { validateNoOverlap } from "./services/appointmentAvailability";
@@ -3311,19 +3316,49 @@ export const manageCitaByMedico: any = async (rawArgs: any, context: any) => {
 };
 
 // ---------------------------------------------------------------------------
-// directVerifyUserEmail: Verificación directa cuando Resend sandbox no entrega
+// directVerifyUserEmail: Verificación manual del correo cuando Resend sandbox
+// no entrega el enlace de activación.
+// AUD-02: exige prueba de propiedad de la cuenta antes de marcar el correo:
+//   - Con sesión: solo el propio usuario o un administrador.
+//   - Sin sesión: exige la contraseña correcta de la cuenta (con límite de
+//     intentos para evitar fuerza bruta).
 // ---------------------------------------------------------------------------
 
 const directVerifyUserEmailInputSchema = z.object({
   email: z.string().email(),
+  password: z.string().min(1).optional(),
 });
 
+const VERIFY_GENERIC_ERROR =
+  "No se pudo verificar la cuenta con los datos proporcionados.";
+
 export const directVerifyUserEmail: any = async (rawArgs: any, context: any) => {
-  const { email } = ensureArgsSchemaOrThrowHttpError(
+  const { email, password } = ensureArgsSchemaOrThrowHttpError(
     directVerifyUserEmailInputSchema,
     rawArgs,
   );
   const normalizedEmail = email.trim().toLowerCase();
+  const sessionUser = context.user ?? null;
+
+  if (sessionUser) {
+    const sessionEmail = String(sessionUser.email ?? "").trim().toLowerCase();
+    const isSelf = sessionEmail.length > 0 && sessionEmail === normalizedEmail;
+    const isAdmin = getActiveClinicalRole(sessionUser) === "admin";
+    if (!isSelf && !isAdmin) {
+      throw new HttpError(
+        403,
+        "Solo puedes verificar el correo de tu propia cuenta.",
+      );
+    }
+  } else {
+    if (!password) {
+      throw new HttpError(
+        401,
+        "Debes iniciar sesión o confirmar tu contraseña para verificar el correo.",
+      );
+    }
+    assertVerificationAttemptAllowed(normalizedEmail);
+  }
 
   const authIdentity = await prisma.authIdentity.findUnique({
     where: {
@@ -3335,10 +3370,24 @@ export const directVerifyUserEmail: any = async (rawArgs: any, context: any) => 
   });
 
   if (!authIdentity) {
-    throw new HttpError(404, "No existe una cuenta registrada con este correo electrónico.");
+    throw new HttpError(401, VERIFY_GENERIC_ERROR);
   }
 
   const providerData = JSON.parse(authIdentity.providerData);
+
+  if (!sessionUser) {
+    if (typeof providerData?.hashedPassword !== "string") {
+      throw new HttpError(401, VERIFY_GENERIC_ERROR);
+    }
+    try {
+      await verifyPassword(providerData.hashedPassword, password as string);
+    } catch {
+      registerVerificationFailure(normalizedEmail);
+      throw new HttpError(401, VERIFY_GENERIC_ERROR);
+    }
+    clearVerificationAttempts(normalizedEmail);
+  }
+
   providerData.isEmailVerified = true;
 
   await prisma.authIdentity.update({

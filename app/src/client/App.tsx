@@ -8,6 +8,7 @@ import { marketingNavigationItems } from "./components/NavBar/constants";
 import { ClinicalLayout } from "./components/clinical-layout/ClinicalLayout";
 import { CookieConsentBanner } from "./components/cookie-consent/Banner";
 import { FloatingVoiceAssistant } from "./components/FloatingVoiceAssistant";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { cn } from "./utils";
 
 /**
@@ -39,6 +40,18 @@ export function App() {
   }, [location, shouldDisplayAppNavBar]);
 
   useEffect(() => {
+    if (
+      import.meta.env.PROD &&
+      typeof navigator !== "undefined" &&
+      "serviceWorker" in navigator
+    ) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+        // La PWA es una mejora progresiva: si falla, la app sigue funcionando.
+      });
+    }
+  }, []);
+
+  useEffect(() => {
     if (location.hash) {
       const id = location.hash.replace("#", "");
       const element = document.getElementById(id);
@@ -49,7 +62,7 @@ export function App() {
   }, [location]);
 
   return (
-    <>
+    <ErrorBoundary resetKey={location.pathname}>
       <div
         className={cn(
           "min-h-screen text-foreground",
@@ -78,6 +91,6 @@ export function App() {
       <Toaster position="top-center" />
       <FloatingVoiceAssistant />
       <CookieConsentBanner />
-    </>
+    </ErrorBoundary>
   );
 }

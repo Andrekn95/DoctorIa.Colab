@@ -11,6 +11,7 @@ import {
 } from "../client/components/ui/dropdown-menu";
 import { cn } from "../client/utils";
 import { userMenuItems } from "./constants";
+import { clearPrivacyAccepted } from "../shared/hooks/usePrivacyNotice";
 
 export function UserDropdown({
   user,
@@ -60,7 +61,7 @@ export function UserDropdown({
         <DropdownMenuItem>
           <button
             type="button"
-            onClick={() => logout()}
+            onClick={() => { clearPrivacyAccepted(); logout(); }}
             className="flex w-full items-center gap-3"
           >
             <LogOut size="1.1rem" />

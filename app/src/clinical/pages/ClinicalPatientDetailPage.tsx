@@ -45,6 +45,7 @@ import { PatientFormModal } from "../components/PatientFormModal";
 import { NewAppointmentModal } from "../components/NewAppointmentModal";
 import { EditAppointmentModal } from "../components/EditAppointmentModal";
 import { PreClinicalRecordPanel } from "../components/PreClinicalRecordPanel";
+import { ClinicalDocumentsPanel } from "../components/ClinicalDocumentViewer";
 import { EpicrisisPrintView } from "../components/EpicrisisPrintView";
 import { CardHeader, CardTitle } from "../../client/components/ui/card";
 import { Badge } from "../../client/components/ui/badge";
@@ -232,6 +233,16 @@ export function ClinicalPatientDetailPage() {
     status: string,
     label: string,
   ) => {
+    if (status === "IN_PROGRESS") {
+      const ok = await confirm({
+        title: "¿Iniciar cita?",
+        description: "¿Estás seguro de proceder a la cita médica?",
+        confirmText: "Proceder a cita",
+        cancelText: "Cancelar",
+      });
+      if (!ok) return;
+    }
+
     setBusyCitaId(citaId);
     try {
       await updateStatusFn({
@@ -332,6 +343,11 @@ export function ClinicalPatientDetailPage() {
             onNewNoteTextChange={setNewNoteText}
             onCreateNote={handleCreateNote}
             onGenerateEpicrisis={handleGenerateEpicrisis}
+          />
+
+          <ClinicalDocumentsPanel
+            patientId={patient.id}
+            canUpload={Boolean(user?.isMedico)}
           />
 
           {/* Gestión de citas para el Médico */}

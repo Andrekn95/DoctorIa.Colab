@@ -3,6 +3,7 @@ import { logout } from "wasp/client/auth";
 import { Link as WaspRouterLink } from "wasp/client/router";
 import { type User } from "wasp/entities";
 import { userMenuItems } from "./constants";
+import { clearPrivacyAccepted } from "../shared/hooks/usePrivacyNotice";
 
 export function UserMenuItems({
   user,
@@ -33,6 +34,7 @@ export function UserMenuItems({
       <li>
         <button
           onClick={() => {
+            clearPrivacyAccepted();
             logout();
             onItemClick?.();
           }}

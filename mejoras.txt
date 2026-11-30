@@ -1,0 +1,25 @@
+Comparando la auditoría de HVQontigo (app móvil Flutter + Agora + API /api3/v2) contra el estado actual de DoctorIA, aquí tienes la lista de módulos y capacidades que le faltan a DoctorIA para igualar y superar a la app original (sin realizar ningún cambio en el código):
+
+Módulos funcionales faltantes (para igualar)
+Telemedicina en vivo (Videoconsulta y Chat RTC/RTM)
+HVQontigo cuenta con videollamadas y señalización en tiempo real (Agora RTC/RTM, audio/video, cancelación de eco y supresión de ruido). DoctorIA aún no tiene módulo de videoconsulta ni sala de espera virtual.
+Gestión de grupo familiar / Dependientes (/appointment-family)
+Permitir que un paciente titular vincule y agende citas para familiares o dependientes (hijos, adultos mayores) desde una sola cuenta. Actualmente DoctorIA es 1 usuario ↔ 1 paciente.
+Verificación de identidad por OTP (SMS/WhatsApp) y recuperación multicanal
+Verificación con código OTP por teléfono/correo y múltiples métodos de recuperación de contraseña.
+Directorio clínico multi-sede administrable en base de datos
+Sedes/localidades, consultorios, horarios por profesional, fotos y subespecialidades gestionadas dinámicamente desde BD/Admin (hoy el directorio público destacado en DoctorIA es estático en frontend).
+Visor de documentos clínicos / Resultados (PDF e imágenes)
+Módulo para visualizar órdenes, recetas, certificados e informes de laboratorio/imagenología en PDF y adjuntar imágenes clínicas de forma segura.
+Notificaciones y recordatorios multicanal
+Alertas push (Web Push / PWA) y recordatorios automáticos de citas por correo con dominio verificado (superando el remitente provisional actual de Resend) o WhatsApp/SMS.
+Pagos, carrito y prefacturación en línea (actualmente fuera del alcance del MVP según AGENTS.md)
+Cotización de servicios, prefacturas con cálculo estricto en servidor y pasarela de pagos para cerrar el ciclo comercial de consulta externa.
+Experiencia móvil instalable y biometría
+Soporte PWA instalable (o app móvil) con inicio de sesión biométrico vía WebAuthn / Passkeys, equivalente al USE_BIOMETRIC nativo de HVQontigo.
+Capacidades para superar a HVQontigo (ventajas actuales + brechas a cerrar)
+Donde DoctorIA ya es superior:
+Inteligencia clínica asistiva (CDSS): estructuración automática de notas con IA, captura guiada por voz (Formulario 002) e inmutabilidad clínica (originalText intacto + adendas), funciones que HVQontigo no tiene como app orientada solo al paciente.
+Brechas de seguridad que DoctorIA debe cerrar para superar la arquitectura de HVQontigo:
+Resolver los hallazgos críticos ya detectados (AUD-01 quick-login embebido, AUD-02 directVerifyUserEmail sin guard y AUD-03 exclusividad de isPaciente en BD), además de incorporar ErrorBoundary global y monitoreo/observabilidad en producción.
+Mantener el acceso vía HTTPS estándar detrás de proxy/WAF (evitando errores de HVQontigo como exponer la API en puertos no estándar o almacenar sesiones sin cifrado local).

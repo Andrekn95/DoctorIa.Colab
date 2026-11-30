@@ -64,6 +64,7 @@ model User {
   recordedPreClinicalRecords PreClinicalRecord[] @relation("PreClinicalRecorder")
   patientLinkRequests  PatientLinkRequest[] @relation("UserLinkRequests")
   reviewedLinkRequests PatientLinkRequest[] @relation("RequestReviewer")
+  uploadedDocuments    ClinicalDocument[] @relation("DocumentUploader")
 }
 
 enum DocumentType {
@@ -128,6 +129,8 @@ model SyntheticPatient {
   vitalSigns         VitalSign[]
   preClinicalRecords PreClinicalRecord[]
   linkRequests       PatientLinkRequest[]
+  dependientes       FamiliarDependiente[]
+  clinicalDocuments  ClinicalDocument[]
 
   @@index([syntheticId])
   @@index([lastName, firstName])
@@ -211,12 +214,21 @@ model Cita {
 
   reason String? // motivo de la cita (no clínico estructurado)
 
+  // Agenda a nombre de un familiar/dependiente del titular (ver FamiliarDependiente).
+  familiarDependienteId String?
+  familiarDependiente   FamiliarDependiente? @relation(fields: [familiarDependienteId], references: [id])
+
+  // Recordatorio automático por email (job sendAppointmentReminders).
+  reminderSentAt DateTime?
+  reminderStatus String?   // SENT | FAILED | SKIPPED (sin email del paciente)
+
   auditLogs AuditLog[]
   vitalSigns VitalSign[]
   preClinicalRecord PreClinicalRecord? @relation("CitaPreClinicalRecord")
 
   @@index([medicoId, scheduledAt])
   @@index([patientId, scheduledAt])
+  @@index([status, scheduledAt])
 }
 
 // ─────────────── SIGNOS VITALES (toma por Secretaria/Médico, sin contenido narrativo) ───────────────
@@ -406,4 +418,68 @@ model AuditLog {
 
   @@index([userId, createdAt])
   @@index([resourceType, resourceId])
+}
+
+// ─────────────── GRUPO FAMILIAR / DEPENDIENTES (agenda por terceros) ───────────────
+// El titular es siempre un SyntheticPatient vinculado a la cuenta del paciente.
+// El dependiente no es un paciente clínico independiente: la cita se agenda a su
+// nombre, pero la historia clínica y la autorización siguen colgando del titular.
+model FamiliarDependiente {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  titularId String
+  titular   SyntheticPatient @relation(fields: [titularId], references: [id])
+
+  firstName     String
+  lastName      String
+  parentesco    String // HIJO | HIJA | CONYUGE | PADRE | MADRE | TUTELADO | OTRO
+  birthDate     DateTime?
+  tipoDocumento DocumentType @default(CEDULA)
+  documento     String?      @db.VarChar(30)
+  phone         String?
+
+  isActive Boolean @default(true)
+
+  citas Cita[]
+
+  @@unique([titularId, documento])
+  @@index([titularId, isActive])
+}
+
+// ─────────────── DOCUMENTOS CLÍNICOS (órdenes, recetas, certificados, resultados) ───────────────
+// MVP: contenido en la BD (datos sintéticos, P5). En producción mover a object
+// storage cifrado y conservar aquí solo la referencia.
+enum ClinicalDocumentType {
+  ORDEN_MEDICA
+  RECETA
+  CERTIFICADO
+  RESULTADO_LABORATORIO
+  IMAGEN_DIAGNOSTICA
+  OTRO
+}
+
+model ClinicalDocument {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patientId String
+  patient   SyntheticPatient @relation(fields: [patientId], references: [id])
+
+  uploadedById String
+  uploadedBy   User   @relation("DocumentUploader", fields: [uploadedById], references: [id])
+
+  tipo      ClinicalDocumentType @default(OTRO)
+  title     String
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  content   Bytes
+
+  isActive Boolean @default(true)
+
+  @@index([patientId, createdAt])
+  @@index([tipo])
 }

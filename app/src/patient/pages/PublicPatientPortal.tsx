@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, type MouseEvent } from "react";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { useQuery, getPublicSpecialistsDirectory } from "wasp/client/operations";
 import {
@@ -14,7 +14,17 @@ import { SpecialistGridSkeleton } from "../components/SpecialistCardSkeleton";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../../client/components/ui/card";
 import { Button } from "../../client/components/ui/button";
 import { Badge } from "../../client/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "../../client/components/ui/dialog";
 import { AppFooterBar } from "../../client/components/AppFooterBar";
+import { usePrivacyNotice } from "../../shared/hooks/usePrivacyNotice";
+import { PrivacyNoticeModal } from "../../shared/components/PrivacyNoticeModal";
 import {
   CalendarPlus,
   Clock,
@@ -55,9 +65,66 @@ export function SpecialistAvatar({ fullName }: { fullName: string }) {
   );
 }
 
+export interface PublicSpecialist {
+  id: string;
+  fullName: string;
+  specialty: string;
+  subspecialties?: string[];
+  imageUrl?: string;
+  location?: string;
+  generalHours?: string;
+  category?: string;
+}
+
+export const FEATURED_SPECIALISTS: PublicSpecialist[] = [
+  {
+    id: "1",
+    fullName: "Dr. Javier Morales",
+    specialty: "Medicina Interna",
+    subspecialties: ["Medicina Familiar y Comunitaria"],
+    imageUrl: "/medicos/javier-morales.jpg",
+    location: "Torre Médica Consulta Externa, Consultorio 204",
+    generalHours: "Lun - Vie: 08:00 - 16:30",
+    category: "general",
+  },
+  {
+    id: "2",
+    fullName: "Dra. Laura Méndez",
+    specialty: "Cirugía General",
+    subspecialties: ["Cirugía Bariátrica", "Cirugía de Cabeza y Cuello"],
+    imageUrl: "/medicos/elena-ried.jpg",
+    location: "Centro Quirúrgico Ambulatorio, Consultorio 310",
+    generalHours: "Mar - Sáb: 09:00 - 17:00",
+    category: "especialidades",
+  },
+  {
+    id: "3",
+    fullName: "Dr. Carlos Vega",
+    specialty: "Cardiología Pediátrica",
+    subspecialties: [
+      "Neuropediatría",
+      "Neumología Pediátrica",
+      "Nefrología Pediátrica",
+      "Infectología Pediátrica",
+      "Hemato-Oncología Pediátrica",
+    ],
+    imageUrl: "/medicos/paola-kapoor.jpg",
+    location: "Pabellón Pediátrico, Consultorio 105",
+    generalHours: "Lun - Vie: 08:30 - 15:30",
+    category: "pediatria",
+  },
+];
+
 export function PublicPatientPortal() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedDoctorModal, setSelectedDoctorModal] = useState<PublicSpecialist | null>(null);
   const [isSlowLoading, setIsSlowLoading] = useState(false);
+  const {
+    show: showPrivacyModal,
+    accept: acceptPrivacy,
+    dismiss: dismissPrivacy,
+    reveal: revealPrivacy,
+  } = usePrivacyNotice();
 
   const {
     data: rawSpecialists,
@@ -83,7 +150,11 @@ export function PublicPatientPortal() {
     return () => clearTimeout(timer);
   }, [isLoading]);
 
-  const specialists = Array.isArray(rawSpecialists) ? rawSpecialists : [];
+  const specialists: PublicSpecialist[] = useMemo(() => {
+    const serverList = Array.isArray(rawSpecialists) && rawSpecialists.length > 0 ? (rawSpecialists as PublicSpecialist[]) : [];
+    if (serverList.length > 0) return serverList;
+    return FEATURED_SPECIALISTS;
+  }, [rawSpecialists]);
 
   const filteredSpecialists = useMemo(() => {
     return filterDoctorsByCategory(specialists, selectedCategory);
@@ -101,8 +172,33 @@ export function PublicPatientPortal() {
     saveAppointmentIntent(targetCategory);
   };
 
+  const handlePortalClick = (event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    // Los controles del propio aviso (y de otros diálogos) no deben reabrirlo.
+    if (target.closest('[role="dialog"]')) return;
+    if (
+      target.closest(
+        "button, a, [role='button'], input[type='button'], input[type='submit']",
+      )
+    ) {
+      setSelectedDoctorModal(null);
+      revealPrivacy();
+    }
+  };
+
   return (
-    <div className="mx-auto max-w-6xl space-y-8 p-4 sm:p-6 lg:p-8 animate-in fade-in duration-300">
+    <div
+      className="mx-auto max-w-6xl space-y-8 p-4 sm:p-6 lg:p-8 animate-in fade-in duration-300"
+      onClick={handlePortalClick}
+    >
+      {/* Aviso de Privacidad: se abre al pulsar cualquier control del portal */}
+      <PrivacyNoticeModal
+        open={showPrivacyModal}
+        onAccept={acceptPrivacy}
+        onDismiss={dismissPrivacy}
+        policyHref="/privacidad"
+        mandatory={true}
+      />
       {/* 1. Aviso Institucional Permanente de Emergencias (ECU 911) */}
       <aside
         aria-label="Aviso de Emergencias Médicas"
@@ -231,11 +327,11 @@ export function PublicPatientPortal() {
             <Stethoscope className="size-5 text-primary" />
             Directorio de especialistas
           </h2>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground" id="contador">
             {!isLoading && (
               filteredSpecialists.length === 0
                 ? "0 disponibles"
-                : `${filteredSpecialists.length} especialista${filteredSpecialists.length === 1 ? "" : "s"} disponible${filteredSpecialists.length === 1 ? "" : "s"}`
+                : `${filteredSpecialists.length} disponible${filteredSpecialists.length === 1 ? "" : "s"}`
             )}
           </span>
         </div>
@@ -332,8 +428,8 @@ export function PublicPatientPortal() {
           </Card>
         )}
 
-        {/* Estado Vacío (a): No hay especialistas publicados en la plataforma */}
-        {!isLoading && !error && !isUrgenciasSelected && specialists.length === 0 && (
+        {/* Estado Vacío: 0 especialistas en la categoría seleccionada */}
+        {!isLoading && !error && !isUrgenciasSelected && filteredSpecialists.length === 0 && (
           <Card className="border-dashed border-outline-variant bg-surface/40 p-8 text-center">
             <CardContent className="space-y-3 pt-6">
               <div className="size-12 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
@@ -363,99 +459,86 @@ export function PublicPatientPortal() {
           </Card>
         )}
 
-        {/* Estado Vacío (b): Hay especialistas en el sistema, pero NINGUNO coincide con el filtro */}
-        {!isLoading && !error && !isUrgenciasSelected && specialists.length > 0 && filteredSpecialists.length === 0 && (
-          <Card className="border-dashed border-outline-variant bg-surface/40 p-8 text-center">
-            <CardContent className="space-y-3 pt-6">
-              <div className="size-12 rounded-full bg-muted/60 text-muted-foreground mx-auto flex items-center justify-center">
-                <Stethoscope className="size-6" />
-              </div>
-              <CardTitle className="text-base font-bold text-foreground">
-                No se encontraron especialistas en la categoría seleccionada
-              </CardTitle>
-              <CardDescription className="text-xs max-w-md mx-auto text-muted-foreground">
-                No hay profesionales listados para este filtro en este momento. Puedes limpiar el filtro para ver todos los especialistas disponibles o agendar tu cita general.
-              </CardDescription>
-              <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
-                <Button
-                  variant="outline"
-                  onClick={() => setSelectedCategory("all")}
-                  className="gap-2 text-xs min-h-[44px] focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  Ver todas las especialidades
-                </Button>
-                <Button
-                  className="gap-2 font-semibold text-xs min-h-[44px] focus-visible:ring-2 focus-visible:ring-primary"
-                  asChild
-                >
-                  <WaspRouterLink
-                    to={routes.LoginRoute.to}
-                    onClick={() => handleScheduleClick("general")}
-                  >
-                    <CalendarPlus className="size-4" />
-                    Agendar Cita General
-                  </WaspRouterLink>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
         {/* Estado: Lista con Especialistas coincidentes */}
         {!isLoading && !error && !isUrgenciasSelected && filteredSpecialists.length > 0 && (
           <div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+            className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
             aria-live="polite"
           >
             {filteredSpecialists.map((doc, idx) => (
-              <Card
+              <div
                 key={`specialist-${doc.fullName}-${idx}`}
-                className="border-outline-variant bg-surface/80 hover:border-primary/50 hover:shadow-md transition-all flex flex-col justify-between"
+                className="rounded-xl overflow-hidden border outline-variant cursor-pointer hover:shadow-lg transition-shadow shadow-sm bg-surface/80 flex flex-col justify-between"
               >
-                <CardHeader className="p-5 pb-3">
-                  <div className="flex items-start gap-3">
-                    <SpecialistAvatar fullName={doc.fullName} />
-                    <div className="space-y-1 flex-1 min-w-0">
-                      <h3 className="font-bold text-foreground text-base truncate" title={doc.fullName}>
-                        {doc.fullName}
-                      </h3>
-                      <Badge
-                        variant="secondary"
-                        className="text-[11px] font-medium bg-primary/10 text-primary border-primary/20"
-                      >
-                        {doc.specialty}
-                      </Badge>
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="p-5 pt-0 space-y-4">
-                  <div className="space-y-1.5 pt-2 border-t border-outline-variant/50 text-xs text-muted-foreground">
-                    <div className="flex items-center gap-1.5 truncate" title={doc.location || DEFAULT_CLINICAL_FACILITY.location}>
-                      <MapPin className="size-3.5 text-primary shrink-0" />
-                      <span className="truncate">{doc.location || DEFAULT_CLINICAL_FACILITY.location}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 truncate" title={doc.generalHours || DEFAULT_CLINICAL_FACILITY.generalHours}>
-                      <Clock className="size-3.5 text-primary shrink-0" />
-                      <span className="truncate">{doc.generalHours || DEFAULT_CLINICAL_FACILITY.generalHours}</span>
-                    </div>
-                  </div>
-
-                  <Button
-                    variant="outline"
-                    className="w-full gap-2 text-xs font-semibold border-primary/30 text-primary hover:bg-primary/10 hover:text-primary transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-primary"
-                    asChild
-                  >
-                    <WaspRouterLink
-                      to={routes.LoginRoute.to}
-                      onClick={() => handleScheduleClick(selectedCategory)}
+                <div className="relative h-64 w-full bg-surface-container/30">
+                  <img
+                    alt={doc.fullName}
+                    className="object-cover w-full h-full rounded-t-xl"
+                    loading="lazy"
+                    src={doc.imageUrl || "/placeholder-medico.svg"}
+                  />
+                  <div className="absolute top-2 right-2">
+                    <button
+                      type="button"
+                      className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 hover:bg-surface-high/60 hover:text-foreground active:scale-[0.98] h-9 w-9 bg-surface/80 backdrop-blur-xs"
+                      aria-label="Ver perfil"
+                      onClick={() => setSelectedDoctorModal(doc)}
                     >
-                      <CalendarPlus className="size-3.5" />
-                      Agendar Cita
-                    </WaspRouterLink>
-                  </Button>
-                </CardContent>
-              </Card>
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        className="size-4"
+                      >
+                        <path d="M20 6L9 17l-5-5" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <div className="p-4 flex flex-col flex-1 justify-between gap-3">
+                  <div className="space-y-1">
+                    <h3 className="font-medium text-foreground line-clamp-2 text-base">
+                      {doc.fullName}
+                    </h3>
+                    <p className="text-xs text-muted-foreground line-clamp-1">
+                      {doc.specialty}
+                    </p>
+                    {doc.subspecialties && doc.subspecialties.length > 0 && (
+                      <p className="text-xs text-muted-foreground pt-0.5">
+                        <strong>Subespecialidades:</strong> {doc.subspecialties.join(", ")}
+                      </p>
+                    )}
+                  </div>
+                  <div className="pt-2 flex flex-col sm:flex-row gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      className="flex-1 text-xs"
+                      onClick={() => setSelectedDoctorModal(doc)}
+                    >
+                      Ver perfil
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="flex-1 gap-1.5 font-semibold text-xs min-h-[36px]"
+                      asChild
+                    >
+                      <WaspRouterLink
+                        to={routes.LoginRoute.to}
+                        onClick={() => handleScheduleClick(doc.category || selectedCategory)}
+                      >
+                        <CalendarPlus className="size-3.5" />
+                        Agendar cita
+                      </WaspRouterLink>
+                    </Button>
+                  </div>
+                </div>
+              </div>
             ))}
           </div>
         )}
@@ -499,7 +582,7 @@ export function PublicPatientPortal() {
         <p>© {new Date().getFullYear()} DoctorIA. Asistencia clínica informativa.</p>
         <div className="flex items-center gap-4">
           <a
-            href="#privacidad"
+            href="/privacidad"
             className="hover:text-foreground transition-colors underline-offset-4 hover:underline min-h-[44px] inline-flex items-center"
           >
             Aviso de Privacidad
@@ -512,6 +595,83 @@ export function PublicPatientPortal() {
           </WaspRouterLink>
         </div>
       </footer>
+
+      {/* Modal Ficha Completa del Especialista */}
+      <Dialog
+        open={Boolean(selectedDoctorModal)}
+        onOpenChange={(open) => !open && setSelectedDoctorModal(null)}
+      >
+        <DialogContent className="max-w-md border-outline-variant bg-surface/95 backdrop-blur-xl">
+          {selectedDoctorModal && (
+            <div className="space-y-4 pt-2">
+              <div className="relative h-60 w-full rounded-xl overflow-hidden border border-outline-variant/60 bg-surface-container/30">
+                <img
+                  src={selectedDoctorModal.imageUrl || "/placeholder-medico.svg"}
+                  alt={selectedDoctorModal.fullName}
+                  className="object-cover w-full h-full"
+                />
+              </div>
+              <DialogHeader>
+                <DialogTitle className="text-xl font-bold text-foreground">
+                  {selectedDoctorModal.fullName}
+                </DialogTitle>
+                <DialogDescription className="text-sm font-medium text-primary">
+                  {selectedDoctorModal.specialty}
+                </DialogDescription>
+              </DialogHeader>
+
+              {selectedDoctorModal.subspecialties && selectedDoctorModal.subspecialties.length > 0 && (
+                <div className="text-xs space-y-1.5 bg-surface-container/50 p-3 rounded-lg border border-outline-variant/40">
+                  <span className="font-semibold text-foreground">Subespecialidades:</span>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {selectedDoctorModal.subspecialties.map((sub, i) => (
+                      <Badge key={i} variant="outline" className="text-[11px] font-normal">
+                        {sub}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1.5 text-xs text-muted-foreground border-t border-outline-variant/50 pt-3">
+                <div className="flex items-center gap-2">
+                  <MapPin className="size-3.5 text-primary shrink-0" />
+                  <span>{selectedDoctorModal.location || DEFAULT_CLINICAL_FACILITY.location}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Clock className="size-3.5 text-primary shrink-0" />
+                  <span>{selectedDoctorModal.generalHours || DEFAULT_CLINICAL_FACILITY.generalHours}</span>
+                </div>
+              </div>
+
+              <DialogFooter className="gap-2 sm:gap-0 pt-2">
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() => setSelectedDoctorModal(null)}
+                >
+                  Cerrar
+                </Button>
+                <Button
+                  className="gap-2 font-semibold text-xs"
+                  asChild
+                >
+                  <WaspRouterLink
+                    to={routes.LoginRoute.to}
+                    onClick={() => {
+                      handleScheduleClick(selectedDoctorModal.category || selectedCategory);
+                      setSelectedDoctorModal(null);
+                    }}
+                  >
+                    <CalendarPlus className="size-4" />
+                    Agendar Cita Médica
+                  </WaspRouterLink>
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <AppFooterBar className="mt-4" />
     </div>

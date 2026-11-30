@@ -9,6 +9,8 @@ export const emailSender: EmailSender = {
     // PROVISIONAL para staging: onboarding@resend.dev no requiere dominio verificado.
     // Resend solo permite enviar desde dominios verificados o desde onboarding@resend.dev.
     // Cuando verifiques un dominio en Resend, cambia a noreply@tu-dominio.com.
+    // Aplica tanto a la verificación de cuenta como a los recordatorios de citas
+    // (job sendAppointmentReminders): Resend rechaza remitentes no verificados.
     email: "onboarding@resend.dev",
   },
 };
