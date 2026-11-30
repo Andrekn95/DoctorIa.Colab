@@ -36,7 +36,11 @@ export function App() {
   }, [location]);
 
   const isClinicalArea = useMemo(() => {
-    return shouldDisplayAppNavBar && location.pathname.startsWith("/clinical");
+    return (
+      shouldDisplayAppNavBar &&
+      (location.pathname.startsWith("/clinical") ||
+        location.pathname === routes.AccountRoute.to)
+    );
   }, [location, shouldDisplayAppNavBar]);
 
   useEffect(() => {

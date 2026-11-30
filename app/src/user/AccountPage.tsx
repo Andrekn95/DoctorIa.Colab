@@ -9,8 +9,8 @@ import { Separator } from "../client/components/ui/separator";
 
 export function AccountPage({ user }: { user: User }) {
   return (
-    <div className="mt-10 px-6">
-      <Card className="mb-4 lg:m-8">
+    <div>
+      <Card className="mb-4">
         <CardHeader>
           <CardTitle className="text-foreground text-base font-semibold leading-6">
             Información de la cuenta

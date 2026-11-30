@@ -32,7 +32,7 @@ export function UserDropdown({
           )}
         >
           <span className="mr-2 hidden text-right text-sm font-medium lg:block">
-            {user.username}
+            {user.fullName || user.username}
           </span>
           <User className="size-5" />
           <ChevronDown className="size-4" />
@@ -44,13 +44,13 @@ export function UserDropdown({
           if (item.isAdminOnly && (!user || !user.isAdmin)) return null;
 
           return (
-            <DropdownMenuItem key={item.name}>
+            <DropdownMenuItem key={item.name} asChild>
               <WaspRouterLink
                 to={item.to}
                 onClick={() => {
                   setOpen(false);
                 }}
-                className="flex w-full items-center gap-3"
+                className="flex w-full cursor-pointer items-center gap-3"
               >
                 <item.icon size="1.1rem" />
                 {item.name}
@@ -58,17 +58,16 @@ export function UserDropdown({
             </DropdownMenuItem>
           );
         })}
-        <DropdownMenuItem>
-          <button
-            type="button"
-            onClick={() => { clearPrivacyAccepted(); logout(); }}
-            className="flex w-full items-center gap-3"
-          >
-            <LogOut size="1.1rem" />
-            Log Out
-          </button>
+<<<<<<< HEAD
+        <DropdownMenuItem
+          onSelect={() => {
+            clearPrivacyAccepted();
+            logout();
+          }}
+          className="flex w-full cursor-pointer items-center gap-3"
+        >
+          <LogOut size="1.1rem" />
+          Log Out
         </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
