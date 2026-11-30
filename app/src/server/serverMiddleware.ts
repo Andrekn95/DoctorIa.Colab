@@ -1,5 +1,5 @@
 import type { MiddlewareConfigFn, MiddlewareConfig } from "wasp/server/middleware";
-import type { RequestHandler } from "express";
+import express, { type RequestHandler } from "express";
 import {
   publicDirectoryRateLimiterMiddleware,
   startPeriodicCleanup,
@@ -43,6 +43,20 @@ export function getAllowedOrigins(): string[] {
   return Array.from(new Set(exactOrigins));
 }
 
+// Un documento de 5 MB viaja en base64 dentro del JSON (~6,7 MB). Solo esta
+// ruta recibe el límite ampliado; el resto conserva el límite por defecto.
+export const DOCUMENT_UPLOAD_PATH = "/operations/upload-clinical-document";
+const largeJsonParser = express.json({ limit: "8mb" });
+
+export function withDocumentUploadJsonLimit(
+  defaultJsonParser: RequestHandler,
+): RequestHandler {
+  return (req, res, next) =>
+    req.path === DOCUMENT_UPLOAD_PATH
+      ? largeJsonParser(req, res, next)
+      : defaultJsonParser(req, res, next);
+}
+
 export const serverMiddlewareFn: MiddlewareConfigFn = (middlewareConfig) => {
   // 1. Reconstruir Map para insertar trustProxySetup en la primera posición absoluta
   const orderedMap: MiddlewareConfig = new Map<string, RequestHandler>();
@@ -58,6 +72,11 @@ export const serverMiddlewareFn: MiddlewareConfigFn = (middlewareConfig) => {
   // 2. Copiar los middlewares previos preservando la configuración base
   for (const [key, handler] of middlewareConfig.entries()) {
     orderedMap.set(key, handler);
+  }
+
+  const defaultJsonParser = middlewareConfig.get("express.json");
+  if (defaultJsonParser) {
+    orderedMap.set("express.json", withDocumentUploadJsonLimit(defaultJsonParser));
   }
 
   // 3. Reemplazar 'cors' con lista exacta y Vary: Origin

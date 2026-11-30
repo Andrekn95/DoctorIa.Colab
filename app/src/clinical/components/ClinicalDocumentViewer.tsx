@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAction, useQuery } from "wasp/client/operations";
 import {
   deleteClinicalDocument,
@@ -67,7 +67,19 @@ export function ClinicalDocumentViewer({
   });
   const doc: any = data;
   const isImage = doc?.mimeType?.startsWith("image/");
-  const dataUrl = doc ? `data:${doc.mimeType};base64,${doc.contentBase64}` : "";
+  const [dataUrl, setDataUrl] = useState("");
+
+  // Chromium rechaza URLs data: de más de 2 MB; un Blob URL no tiene ese límite.
+  useEffect(() => {
+    if (!doc?.contentBase64) {
+      setDataUrl("");
+      return;
+    }
+    const bytes = Uint8Array.from(atob(doc.contentBase64), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: doc.mimeType }));
+    setDataUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [doc?.contentBase64, doc?.mimeType]);
 
   return (
     <Dialog open={Boolean(documentId)} onOpenChange={(open) => !open && onClose()}>

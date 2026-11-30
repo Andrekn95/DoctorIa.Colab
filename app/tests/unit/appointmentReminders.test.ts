@@ -9,7 +9,10 @@ vi.spyOn(console, "warn").mockImplementation(() => {});
 vi.spyOn(console, "error").mockImplementation(() => {});
 
 import { emailSender } from "wasp/server/email";
-import { sendAppointmentReminders } from "../../src/server/appointmentReminders";
+import {
+  formatAppointmentDate,
+  sendAppointmentReminders,
+} from "../../src/server/appointmentReminders";
 
 function cita(id: string, email: string | null) {
   return {
@@ -81,6 +84,13 @@ describe("sendAppointmentReminders job", () => {
       where: { id: "cita-2" },
       data: expect.objectContaining({ reminderStatus: "SKIPPED" }),
     });
+  });
+
+  it("formatea la hora en la zona horaria de Ecuador, no en la del servidor", () => {
+    // 14:00 UTC = 09:00 en Quito (UTC-5)
+    const formatted = formatAppointmentDate(new Date("2026-12-02T14:00:00Z"));
+    expect(formatted).toContain("09:00");
+    expect(formatted).not.toContain("14:00");
   });
 
   it("marca FAILED y permite reintento si Resend rechaza el envío", async () => {

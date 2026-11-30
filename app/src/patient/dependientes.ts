@@ -121,17 +121,26 @@ export const manageFamiliarDependiente: any = async (
 
   const documento = data.documento?.trim() || null;
 
+  // Un dependiente desactivado conserva su documento por la restricción única
+  // (titularId, documento); al volver a agregarlo se reactiva esa misma fila.
+  let reactivateId: string | null = null;
   if (documento) {
     const duplicate = await context.entities.FamiliarDependiente.findUnique({
       where: {
         titularId_documento: { titularId: titular.id, documento },
       },
-      select: { id: true },
+      select: { id: true, isActive: true },
     });
-    if (duplicate && (data.mode === "create" || duplicate.id !== data.id)) {
+    const isOtherRecord =
+      duplicate && (data.mode === "create" || duplicate.id !== data.id);
+    if (isOtherRecord && !duplicate.isActive && data.mode === "create") {
+      reactivateId = duplicate.id;
+    } else if (isOtherRecord && duplicate) {
       throw new HttpError(
         409,
-        "Ya existe un dependiente con ese documento en tu grupo familiar.",
+        duplicate.isActive
+          ? "Ya existe un dependiente con ese documento en tu grupo familiar."
+          : "Ese documento pertenece a un dependiente desactivado. Agrégalo de nuevo para reactivarlo.",
       );
     }
   }
@@ -148,7 +157,13 @@ export const manageFamiliarDependiente: any = async (
   };
 
   let dependienteId: string;
-  if (data.mode === "create") {
+  if (reactivateId) {
+    await context.entities.FamiliarDependiente.update({
+      where: { id: reactivateId },
+      data: payload,
+    });
+    dependienteId = reactivateId;
+  } else if (data.mode === "create") {
     const created = await context.entities.FamiliarDependiente.create({
       data: { ...payload, titularId: titular.id },
       select: { id: true },
@@ -176,7 +191,11 @@ export const manageFamiliarDependiente: any = async (
     resourceId: titular.id,
     patientId: titular.id,
     metadata: {
-      action: data.mode === "create" ? "DEPENDIENTE_CREATE" : "DEPENDIENTE_UPDATE",
+      action: reactivateId
+        ? "DEPENDIENTE_REACTIVATE"
+        : data.mode === "create"
+          ? "DEPENDIENTE_CREATE"
+          : "DEPENDIENTE_UPDATE",
       dependienteId,
     },
   });

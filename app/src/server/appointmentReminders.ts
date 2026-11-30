@@ -12,9 +12,12 @@ type Output = {
 
 const REMINDER_WINDOW_START_HOURS = 24;
 const REMINDER_WINDOW_END_HOURS = 48;
+// El servidor corre en UTC (Render); la hora del correo debe ser la de la clínica.
+const CLINIC_TIME_ZONE = "America/Guayaquil";
 
-function formatAppointmentDate(date: Date): string {
+export function formatAppointmentDate(date: Date): string {
   return new Intl.DateTimeFormat("es-EC", {
+    timeZone: CLINIC_TIME_ZONE,
     weekday: "long",
     day: "numeric",
     month: "long",

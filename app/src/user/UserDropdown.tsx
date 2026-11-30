@@ -58,7 +58,6 @@ export function UserDropdown({
             </DropdownMenuItem>
           );
         })}
-<<<<<<< HEAD
         <DropdownMenuItem
           onSelect={() => {
             clearPrivacyAccepted();
@@ -69,5 +68,7 @@ export function UserDropdown({
           <LogOut size="1.1rem" />
           Log Out
         </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

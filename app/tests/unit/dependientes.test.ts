@@ -93,6 +93,7 @@ describe("FamiliarDependiente operations", () => {
     const context = baseContext();
     context.entities.FamiliarDependiente.findUnique.mockResolvedValue({
       id: "dep-existing",
+      isActive: true,
     });
     await expect(
       manageFamiliarDependiente(
@@ -106,6 +107,30 @@ describe("FamiliarDependiente operations", () => {
         context,
       ),
     ).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("reactiva un dependiente desactivado con el mismo documento en vez de rechazarlo", async () => {
+    const context = baseContext();
+    context.entities.FamiliarDependiente.findUnique.mockResolvedValue({
+      id: "dep-inactive",
+      isActive: false,
+    });
+    const result = await manageFamiliarDependiente(
+      {
+        mode: "create",
+        firstName: "Luis",
+        lastName: "Pérez",
+        parentesco: "HIJO",
+        documento: "123456",
+      },
+      context,
+    );
+    expect(result).toEqual({ success: true, dependienteId: "dep-inactive" });
+    expect(context.entities.FamiliarDependiente.create).not.toHaveBeenCalled();
+    expect(context.entities.FamiliarDependiente.update).toHaveBeenCalledWith({
+      where: { id: "dep-inactive" },
+      data: expect.objectContaining({ isActive: true, firstName: "Luis" }),
+    });
   });
 
   it("desactiva sin borrar el registro", async () => {

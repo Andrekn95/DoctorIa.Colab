@@ -181,8 +181,7 @@ export function PublicPatientPortal() {
         "button, a, [role='button'], input[type='button'], input[type='submit']",
       )
     ) {
-      setSelectedDoctorModal(null);
-      revealPrivacy();
+      if (revealPrivacy()) setSelectedDoctorModal(null);
     }
   };
 

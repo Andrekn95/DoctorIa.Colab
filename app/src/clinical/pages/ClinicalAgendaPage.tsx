@@ -536,7 +536,7 @@ export function ClinicalAgendaPage() {
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        {!cita.secretaryId && cita.status === "SCHEDULED" && (
+                        {!isMedicoView && !cita.secretaryId && cita.status === "SCHEDULED" && (
                           <Button
                             size="sm"
                             disabled={busyId === cita.id}
