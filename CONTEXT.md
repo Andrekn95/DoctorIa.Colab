@@ -197,6 +197,23 @@ Pacientes sintéticos: PAC-001 … PAC-006 (historia clínica + alergias). 12 ac
 - **Aviso de privacidad (ajuste 30-nov)**: **no se abre al cargar `/`**; `usePrivacyNotice()` arranca con `show=false` y expone `reveal()`. `PublicPatientPortal` delega `onClick` en su contenedor raíz: cualquier `button`/`a`/`[role=button]` del portal (filtros, "Ver perfil", "Agendar cita", accesos, footer, ECU 911, reintentos) abre el aviso; se ignoran los clics dentro de `[role="dialog"]` para que los controles del propio aviso y del modal de especialista no lo reabran. Los controles del aviso —"Acepto", ambos enlaces a la política y la X— lo cierran y registran la decisión en `localStorage`; `mandatory` sigue bloqueando Escape/backdrop.
 - **Bloqueante para producción**: el remitente de Resend sigue siendo `onboarding@resend.dev`; se necesita dominio verificado para que lleguen los recordatorios a pacientes reales.
 
+### Revisión de `feature/doctorIA-mis-cambios` (30-nov-2026) — rama local `integracion`
+
+El lote anterior llegó en la rama `feature/doctorIA-mis-cambios` (remoto `colab`). La revisión de código encontró 10 hallazgos; se corrigieron 7 en `integracion` (commit `056a3aa`, `wasp build` y `tsc` limpios, mismos 16 fallos preexistentes):
+- Marca de conflicto sin resolver en `UserDropdown.tsx` (no compilaba).
+- Subida de documentos: límite JSON de 8 MB solo en `/operations/upload-clinical-document` (`serverMiddleware.ts`); el resto conserva 100 KB.
+- Visor de documentos con Blob URL (Chromium rechaza `data:` > 2 MB).
+- Aviso de privacidad: `usePrivacyNotice` ahora lee la aceptación de `localStorage`; ya no reabre el aviso ni cierra "Ver perfil" tras aceptar.
+- Recordatorios formateados en `America/Guayaquil` (Render corre en UTC).
+- Botón "Aprobar" oculto en la vista del médico (`confirmPatientAppointment` es solo admin/secretaría).
+- Dependiente desactivado se reactiva al volver a agregar el mismo documento (antes 409).
+
+**Diferidos a propósito (fase de pruebas, decisión del usuario 30-nov)** — ver §7:
+- AUD-02 sigue abierto: tras el registro, `SignupFormES` llama a `directVerifyUserEmail` con la contraseña recién creada, así que cualquiera puede registrar un correo ajeno y dejarlo verificado. Fix: quitar la autoverificación post-registro y exigir token por correo o acción de admin.
+- Recordatorios: ventana fija 24–48 h con `take: 200`; citas que exceden 200 o quedan `FAILED` nunca se reintentan. Fix: consultar now..+48 h sin `SENT` y paginar.
+- `getClinicalDocument` registra `VIEW_DOCUMENT` y declara `AuditLog` en sus entities, así que se refetchea (y re-audita) con cualquier action que escriba auditoría. Fix: quitar `AuditLog` de las entities o mover la vista a una action.
+- Limpieza: `mejoras.txt` en la raíz (notas de trabajo) y confirmar origen/autorización de las fotos de `app/public/medicos/`.
+
 ---
 
 ## 6. Repositorio y flujo de trabajo
@@ -258,7 +275,7 @@ specs/001-doctoria-mvp/
 | Onboarding de paciente y 404 unificado (Fase 0.2) | ✅ **RESUELTO** (19-nov) — Opción (a) rematada: `/pending-activation` con badge institucional y botón hacia `/patient/link`, textos de "Solicitar Acceso Paciente" en portada, rate limiting de 5 req/hora en `requestPatientLink` para prevenir fuerza bruta sobre cédulas, y `assertMedicoPatientAccess` con 404 unificado ("Recurso no encontrado") para evitar enumeración de expedientes. |
 | Cobertura de tests | ✅ **RESUELTO** (19-nov) — **359/359 tests en 30 archivos** (100% PASS verde, 0 errores en `tsc --noEmit`). |
 | Seguridad — login demo embebido (AUD-01) | 🔴 **CRÍTICO PENDIENTE** (27-nov) — `patient/pages/PatientDashboard.tsx:138-156,198,254,304,354` ofrece en la ruta **pública** `/patient/dashboard` (`patient.wasp.ts:44-47` sin `authRequired`) cuatro botones de acceso directo (paciente/médico/secretaria/**admin**) con `password: "Doctoria2026!"` embebida en el bundle; coincide con las credenciales seed de staging (§4). Contingencia: rotar credenciales y retirar el quick-login. |
-| Seguridad — verificación de email sin guard (AUD-02) | 🔴 **CRÍTICO PENDIENTE** (27-nov) — `clinical/actions.ts:3321-3360` + `clinical.wasp.ts:273-275`: `directVerifyUserEmail` es una action pública que escribe `isEmailVerified=true` en `AuthIdentity` sin sesión, sin rate limit y sin auditoría; además enumera cuentas por 404. Creada como workaround de Resend. Decisión pendiente: eliminar (solo link de Wasp) o reconstruir con token de un solo uso + flag `DEV_ONLY`. |
+| Seguridad — verificación de email sin guard (AUD-02) | 🔴 **CRÍTICO PENDIENTE** (27-nov) — `clinical/actions.ts:3321-3360` + `clinical.wasp.ts:273-275`: `directVerifyUserEmail` es una action pública que escribe `isEmailVerified=true` en `AuthIdentity` sin sesión, sin rate limit y sin auditoría; además enumera cuentas por 404. Creada como workaround de Resend. Decisión pendiente: eliminar (solo link de Wasp) o reconstruir con token de un solo uso + flag `DEV_ONLY`. **30-nov**: la rama `feature/doctorIA-mis-cambios` exige contraseña sin sesión, pero el registro autoverifica con la contraseña recién creada, así que sigue explotable. Diferido por el usuario mientras se está en pruebas; retomar antes de producción. |
 | Roles — CHECK parcial (AUD-03) | 🟠 **ALTO PENDIENTE** (27-nov) — **CORRECCIÓN a la auditoría inicial**: sí existe `User_role_exclusivity` en `migrations/20260826000000_role_exclusivity_check`, pero cubre solo `isAdmin/isMedico/isSecretaria`; **falta `isPaciente`**, por lo que `isMedico+isPaciente` es persistible. Además `user/operations.ts:17-44` (`updateIsUserAdminById`) no valida `isActive`, no audita y delega el rechazo al constraint de BD en vez de devolver 409. |
 | Deuda arquitectónica (AUD-04..07) | 🟠 **ALTO PENDIENTE** (27-nov) — `actions.ts` ~3.400 líneas/33 ops y `queries.ts` ~1.400/18 ops sin capa de aplicación; 9 actions con firma `any` (`actions.ts:1574,1650,2512,2758,2888,3132,3189,3321,3375`); lógica de roles duplicada en `services/guards.ts:15,36-47` y `client/hooks/useRole.ts:3-27` con casts `as any`; ciclo `client ↔ clinical` (131 imports `clinical→client`, más `FloatingVoiceAssistant.tsx:11-12` y `client/voice/floatingVoice.ts:9` en sentido inverso) y `patient→clinical/services`. |
 | Observabilidad y QA gates (AUD-08) | 🟠 **ALTO PENDIENTE** (27-nov) — 0 `ErrorBoundary`/`componentDidCatch` en `src/`; tests `.tsx` con `environment: "node"` y `renderToString` (sin `@testing-library/react`/jsdom), sin tests de interacción; 4 specs Playwright reales + ~12 scripts `debug-*`/`probe-*` sueltos en `e2e-tests/`. |
