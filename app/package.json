@@ -5,6 +5,11 @@
     ".wasp/out/*",
     ".wasp/out/sdk/wasp"
   ],
+  "scripts": {
+    "dev": "wasp start",
+    "dev:win": "wsl.exe -e bash -lc \". ~/.nvm/nvm.sh 2>/dev/null; wasp start\"",
+    "docker": "docker compose -f ../docker-compose.yml up --build"
+  },
   "dependencies": {
     "@hookform/resolvers": "^5.1.1",
     "@radix-ui/react-accordion": "^1.2.11",
