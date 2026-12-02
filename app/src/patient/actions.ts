@@ -4,6 +4,7 @@ import { ensurePaciente } from "../clinical/services/guards";
 import { createAuditEntry } from "../clinical/services/audit";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 import { validateNoOverlap } from "../clinical/services/appointmentAvailability";
+import { notifyAgendaChanged } from "../server/webSocket";
 
 const updateMyPatientProfileSchema = z.object({
   firstName: z.string().trim().min(1, "El nombre es obligatorio").max(60),
@@ -255,6 +256,9 @@ export const requestPatientAppointment: any = async (
         : {}),
     },
   });
+
+  // Aviso en tiempo real: la agenda del médico elegido se actualiza sin recargar.
+  notifyAgendaChanged(data.medicoId);
 
   return {
     success: true,

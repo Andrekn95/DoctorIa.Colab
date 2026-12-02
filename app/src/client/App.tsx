@@ -9,6 +9,8 @@ import { ClinicalLayout } from "./components/clinical-layout/ClinicalLayout";
 import { CookieConsentBanner } from "./components/cookie-consent/Banner";
 import { FloatingVoiceAssistant } from "./components/FloatingVoiceAssistant";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { useAgendaLiveUpdates } from "./hooks/useAgendaLiveUpdates";
+import { ActiveConsultationReturn } from "../clinical/consultation/ActiveConsultationReturn";
 import { cn } from "./utils";
 
 /**
@@ -17,6 +19,7 @@ import { cn } from "./utils";
  */
 export function App() {
   const location = useLocation();
+  useAgendaLiveUpdates();
   const isMarketingPage = useMemo(() => {
     return (
       location.pathname === routes.LandingPageRoute.to ||
@@ -34,6 +37,10 @@ export function App() {
       location.pathname !== routes.SignupRoute.build()
     );
   }, [location]);
+
+  // Consulta guiada por voz (CONS-01): pantalla completa y minimalista, sin
+  // layout clínico ni asistente flotante (tiene su propio micrófono).
+  const isConsultation = location.pathname.startsWith("/clinical/consulta/");
 
   const isClinicalArea = useMemo(() => {
     return (
@@ -65,6 +72,15 @@ export function App() {
     }
   }, [location]);
 
+  if (isConsultation) {
+    return (
+      <ErrorBoundary resetKey={location.pathname}>
+        <Outlet />
+        <Toaster position="top-center" />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary resetKey={location.pathname}>
       <div
@@ -80,6 +96,7 @@ export function App() {
             </ClinicalLayout>
           ) : (
             <>
+              <ActiveConsultationReturn variant="floating" />
               <NavBar navigationItems={navigationItems} />
               <div className="max-w-(--breakpoint-2xl) mx-auto">
                 <Outlet />

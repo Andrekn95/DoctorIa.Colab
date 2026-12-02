@@ -250,6 +250,11 @@ export function ClinicalPatientDetailPage() {
         status,
       });
       toast({ title: label });
+      // CONS-01: el médico entra directo a la consulta guiada por voz.
+      if (status === "IN_PROGRESS" && user?.isMedico && !user?.isAdmin) {
+        navigate(routes.ClinicalConsultationRoute.build({ params: { citaId } }));
+        return;
+      }
       await refetch();
     } catch (err: any) {
       toast({

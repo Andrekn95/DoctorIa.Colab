@@ -13,6 +13,7 @@ import { serverMiddlewareFn } from "./src/server/serverMiddleware" with { type: 
 import { setupServer } from "./src/serverSetup" with { type: "ref" };
 import { setupClient } from "./src/clientSetup" with { type: "ref" };
 import { reportClientErrorApi } from "./src/server/clientErrorApi" with { type: "ref" };
+import { webSocketFn } from "./src/server/webSocket" with { type: "ref" };
 
 import { authConfig, authSpec } from "./src/auth/auth.wasp";
 import { clinicalSpec } from "./src/clinical/clinical.wasp";
@@ -43,6 +44,11 @@ export default app({
     setupFn: setupServer,
   },
   emailSender,
+  // Avisos de cambios de agenda sin polling (src/server/webSocket.ts).
+  webSocket: {
+    fn: webSocketFn,
+    autoConnect: true,
+  },
   spec: [
     route("LandingPageRoute", "/", page(RootPortalPage)),
     route("ProductPageRoute", "/producto", page(LandingPage), { prerender: true }),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { useAction, useQuery } from "wasp/client/operations";
 import {
@@ -18,6 +18,7 @@ import {
   Edit3,
   ExternalLink,
   FileCheck2,
+  MessagesSquare,
   PhoneMissed,
   Plus,
   ShieldAlert,
@@ -89,6 +90,7 @@ function MetricTile({
 
 export function ClinicalAgendaPage() {
   const { data: user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showNewCita, setShowNewCita] = useState(
@@ -185,6 +187,11 @@ export function ClinicalAgendaPage() {
     try {
       await updateStatusFn({ citaId, status });
       toast({ title: label });
+      // CONS-01: el médico entra directo a la consulta guiada por voz.
+      if (status === "IN_PROGRESS" && user?.isMedico && !user?.isAdmin) {
+        navigate(routes.ClinicalConsultationRoute.build({ params: { citaId } }));
+        return true;
+      }
       await refetch();
       return true;
     } catch (err: any) {
@@ -625,6 +632,17 @@ export function ClinicalAgendaPage() {
                           </>
                         )}
 
+                        {cita.status === "IN_PROGRESS" && isMedicoView && (
+                          <Button size="sm" asChild className="gap-1 text-xs">
+                            <WaspRouterLink
+                              to={routes.ClinicalConsultationRoute.to}
+                              params={{ citaId: cita.id }}
+                            >
+                              <MessagesSquare className="size-3.5" />
+                              Abrir consulta
+                            </WaspRouterLink>
+                          </Button>
+                        )}
                         {cita.status === "IN_PROGRESS" && (
                           <Button
                             size="sm"

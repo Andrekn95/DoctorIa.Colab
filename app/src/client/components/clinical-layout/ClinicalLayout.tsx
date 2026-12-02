@@ -8,6 +8,7 @@ import {
 import { Sidebar, SidebarContent } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { cn } from "../../utils";
+import { ActiveConsultationReturn } from "../../../clinical/consultation/ActiveConsultationReturn";
 
 export function ClinicalLayout({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -47,6 +48,7 @@ export function ClinicalLayout({ children }: { children: ReactNode }) {
           )}
         >
           <Topbar onOpenMobile={() => setMobileOpen(true)} />
+          <ActiveConsultationReturn variant="banner" />
           <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
         </div>
       </div>

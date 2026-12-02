@@ -78,6 +78,7 @@ import {
 } from "./services/noteValidation";
 import { canTransitionCita, isCitaStatusValid } from "./services/citaLifecycle";
 import { runWithAiSlot } from "./services/aiQueue";
+import { notifyAgendaChanged } from "../server/webSocket";
 import {
   buildVoiceError,
   buildVoiceSummary,
@@ -1747,6 +1748,7 @@ export const createEmergencyAssignment: any = async (
       },
     },
   });
+  notifyAgendaChanged(medicoId);
 
   // 6. Registro en Auditoría (RNF-002)
   await createAuditEntry({
@@ -2018,6 +2020,7 @@ export const manageCita: ManageCita<ManageCitaInput, Cita> = async (
         secretaryId: user.id,
       },
     });
+    notifyAgendaChanged(data.medicoId);
     await createAuditEntry({
       userId: user.id,
       action: "MANAGE_CITA",
@@ -2124,6 +2127,7 @@ export const manageCita: ManageCita<ManageCitaInput, Cita> = async (
         reason: data?.reason ?? undefined,
       },
     });
+    notifyAgendaChanged(existing.medicoId, updated.medicoId);
     await createAuditEntry({
       userId: user.id,
       action: "MANAGE_CITA",
@@ -2173,6 +2177,7 @@ export const manageCita: ManageCita<ManageCitaInput, Cita> = async (
       doctorName: await resolveMedicoName(context, existing.medicoId),
     },
   });
+  notifyAgendaChanged(existing.medicoId);
   return existing;
 };
 
@@ -2280,6 +2285,7 @@ export const updateCitaStatus: UpdateCitaStatus<
     where: { id: citaId },
     data: { status: status as CitaStatus },
   });
+  notifyAgendaChanged(updated.medicoId);
 
   // Auditoría semántica por transición
   const auditActionByStatus: Record<string, AuditAction> = {
@@ -3220,6 +3226,7 @@ export const manageCitaByMedico: any = async (rawArgs: any, context: any) => {
           status: "SCHEDULED",
         },
       });
+      notifyAgendaChanged(user.id);
 
       await createAuditEntry({
         userId: user.id,
@@ -3272,6 +3279,7 @@ export const manageCitaByMedico: any = async (rawArgs: any, context: any) => {
           reason: args.reason ?? null,
         },
       });
+      notifyAgendaChanged(updated.medicoId);
 
       await createAuditEntry({
         userId: user.id,
@@ -3299,6 +3307,7 @@ export const manageCitaByMedico: any = async (rawArgs: any, context: any) => {
         where: { id: args.citaId },
         data: { status: "CANCELLED" },
       });
+      notifyAgendaChanged(updated.medicoId);
 
       await createAuditEntry({
         userId: user.id,
@@ -3488,6 +3497,7 @@ export const confirmPatientAppointment: any = async (
       medico: true,
     },
   });
+  notifyAgendaChanged(updatedCita.medicoId);
 
   await createAuditEntry({
     userId: user.id,

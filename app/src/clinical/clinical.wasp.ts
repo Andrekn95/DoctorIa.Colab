@@ -65,6 +65,8 @@ import {
   deleteClinicalDocument,
 } from "./documents" with { type: "ref" };
 
+import { getActiveConsultation, getConsultationSession } from "./consultation" with { type: "ref" };
+import { ClinicalConsultationPage } from "./pages/ClinicalConsultationPage" with { type: "ref" };
 import { ClinicalAdminPage } from "./pages/ClinicalAdminPage" with { type: "ref" };
 import { ClinicalAgendaPage } from "./pages/ClinicalAgendaPage" with { type: "ref" };
 import { ClinicalAuditPage } from "./pages/ClinicalAuditPage" with { type: "ref" };
@@ -129,6 +131,12 @@ export const clinicalSpec: Spec = [
   }),
   query(getDoctorsAgenda, {
     entities: ["Cita", "User", "ClinicalNote", "Epicrisis"],
+  }),
+  query(getConsultationSession, {
+    entities: ["Cita", "User", "SyntheticPatient", "VitalSign"],
+  }),
+  query(getActiveConsultation, {
+    entities: ["Cita", "SyntheticPatient"],
   }),
   query(listClinicalDocuments, {
     entities: ["ClinicalDocument", "SyntheticPatient", "MedicoPatientAccess"],
@@ -344,5 +352,11 @@ export const clinicalSpec: Spec = [
     "ClinicalVoiceRoute",
     "/clinical/voice",
     page(ClinicalVoicePage, { authRequired: true }),
+  ),
+  // Consulta guiada por voz (CONS-01): pantalla minimalista sin layout clínico.
+  route(
+    "ClinicalConsultationRoute",
+    "/clinical/consulta/:citaId",
+    page(ClinicalConsultationPage, { authRequired: true }),
   ),
 ];
