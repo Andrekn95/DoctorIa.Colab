@@ -24,6 +24,12 @@ import {
   parseAppointmentDraft,
 } from "../voice/appointmentDraft";
 import { isAffirmative, isNegative } from "../voice/captureFsm";
+import {
+  isSpeechInputSupported,
+  type SpeechSession,
+  speechErrorMessage,
+  startSpeechSession,
+} from "../voice/speechInput";
 
 type PanelState = { status: string; transcript: string } | null;
 
@@ -39,7 +45,7 @@ export function FloatingVoiceAssistant() {
   const [panel, setPanel] = useState<PanelState>(null);
   const [summary, setSummary] = useState<VoiceAssistantResponse | null>(null);
   const [pendingDraft, setPendingDraft] = useState<AppointmentDraft | null>(null);
-  const recRef = useRef<any>(null);
+  const recRef = useRef<SpeechSession | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isMedico = Boolean(user?.isMedico) && !user?.isAdmin;
@@ -56,9 +62,7 @@ export function FloatingVoiceAssistant() {
     location.pathname.startsWith("/clinical");
 
   useEffect(() => {
-    const SR =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    setSupported(Boolean(SR));
+    setSupported(isSpeechInputSupported());
   }, []);
 
   const scheduleHide = useCallback(() => {
@@ -67,14 +71,8 @@ export function FloatingVoiceAssistant() {
   }, []);
 
   const stopListening = useCallback(() => {
-    if (recRef.current) {
-      try {
-        recRef.current.stop();
-      } catch {
-        // ignore
-      }
-      recRef.current = null;
-    }
+    recRef.current?.stop();
+    recRef.current = null;
     setListening(false);
   }, []);
 
@@ -252,74 +250,37 @@ export function FloatingVoiceAssistant() {
       return;
     }
 
-    const SR =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) {
-      setPanel({
-        status: "No disponible",
-        transcript: "Tu navegador no soporta entrada de voz.",
-      });
-      scheduleHide();
-      return;
-    }
-
     stopListening();
+    setListening(true);
+    setSummary(null);
+    setPanel({ status: "Escuchando...", transcript: "" });
 
-    const rec = new SR();
-    recRef.current = rec;
-    rec.lang = "es-ES";
-    rec.continuous = false;
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-
-    rec.onresult = (e: any) => {
-      // Liberar el micrófono de forma explícita: si onend no llega, el
-      // estado queda "escuchando" y el siguiente clic solo detiene (botón muerto).
-      try {
-        const transcript = (e?.results?.[0]?.[0]?.transcript ?? "").trim();
+    recRef.current = startSpeechSession({
+      onResult: ({ final }) => {
+        // Liberar el micrófono de forma explícita: si onend no llega, el
+        // estado queda "escuchando" y el siguiente clic solo detiene (botón muerto).
         stopListening();
-        if (transcript) {
-          handleVoiceIntent(transcript);
+        if (final) {
+          handleVoiceIntent(final);
         } else {
           setPanel({ status: "Escuchado", transcript: "" });
           scheduleHide();
         }
-      } catch {
-        stopListening();
-        setPanel({ status: "Error", transcript: "No se pudo leer lo escuchado." });
+      },
+      onError: (code) => {
+        setListening(false);
+        recRef.current = null;
+        setPanel({
+          status: code === "unsupported" ? "No disponible" : "Error",
+          transcript: speechErrorMessage(code),
+        });
         scheduleHide();
-      }
-    };
-
-    rec.onerror = (e: any) => {
-      setListening(false);
-      recRef.current = null;
-      const msg =
-        e?.error === "not-allowed"
-          ? "Permiso de micrófono denegado."
-          : e?.error === "no-speech"
-            ? "No se detectó voz. Intenta de nuevo."
-            : "No se pudo escuchar. Intenta de nuevo.";
-      setPanel({ status: "Error", transcript: msg });
-      scheduleHide();
-    };
-
-    rec.onend = () => {
-      setListening(false);
-      recRef.current = null;
-    };
-
-    setListening(true);
-    setSummary(null);
-    setPanel({ status: "Escuchando...", transcript: "" });
-    try {
-      rec.start();
-    } catch {
-      setListening(false);
-      recRef.current = null;
-      setPanel({ status: "Error", transcript: "No se pudo iniciar el micrófono." });
-      scheduleHide();
-    }
+      },
+      onEnd: () => {
+        setListening(false);
+        recRef.current = null;
+      },
+    });
   }, [listening, stopListening, handleVoiceIntent, scheduleHide]);
 
   if (!visible || !supported) return null;

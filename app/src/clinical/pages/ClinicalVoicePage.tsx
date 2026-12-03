@@ -35,6 +35,12 @@ import {
   parseAppointmentDraft,
 } from "../../client/voice/appointmentDraft";
 import { ttsService } from "../services/tts.service";
+import {
+  isSpeechInputSupported,
+  type SpeechSession,
+  speechErrorMessage,
+  startSpeechSession,
+} from "../../client/voice/speechInput";
 
 // Consulta de ejemplo (modo demo / placeholder). Los datos de la respuesta son SINTÉTICOS.
 const DEMO_QUERY = "DoctorIA, dame el resumen de María González antes de mi cita.";
@@ -124,7 +130,7 @@ function ClinicalVoicePageContent() {
 
   const timersRef = useRef<number[]>([]);
   const wordIndexRef = useRef(0);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechSession | null>(null);
   const speechFinalRef = useRef("");
   const speechCurrentRef = useRef("");
   const sessionFinalDeliveredRef = useRef(false);
@@ -146,13 +152,7 @@ function ClinicalVoicePageContent() {
   useEffect(
     () => () => {
       ttsService.stop();
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // ignore
-        }
-      }
+      recognitionRef.current?.stop();
     },
     [],
   );
@@ -318,31 +318,15 @@ function ClinicalVoicePageContent() {
 
   const stopSpeech = () => {
     setSpeechOn(false);
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // ignore
-      }
-      recognitionRef.current = null;
-    }
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
   };
 
   // Detiene la escucha y consulta de inmediato con el texto capturado.
   const submitSpeech = () => {
     setSpeechOn(false);
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort();
-      } catch {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // ignore
-        }
-      }
-      recognitionRef.current = null;
-    }
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
     const text = speechCurrentRef.current.trim();
     if (!text) {
       setError("No se captó tu voz. Habla de nuevo o escribe la consulta.");
@@ -363,9 +347,7 @@ function ClinicalVoicePageContent() {
       return true;
     }
 
-    const SR =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return false;
+    if (!isSpeechInputSupported()) return false;
 
     clearTimers();
     setError(null);
@@ -379,68 +361,46 @@ function ClinicalVoicePageContent() {
     sessionFinalDeliveredRef.current = false;
     setSpeechOn(true);
 
-    const rec = new SR();
-    recognitionRef.current = rec;
-    rec.lang = "es-ES";
-    rec.continuous = false;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-
-    rec.onresult = (e: any) => {
-      let final = "";
-      let interim = "";
-      for (let i = 0; i < e.results.length; i++) {
-        const r = e.results[i];
-        const t = r[0].transcript;
-        if (r.isFinal) final += `${t} `;
-        else interim += `${t} `;
-      }
-      // Se recalcula el texto completo en cada evento (no se acumula),
-      // para que el provisional (interim) no se duplique.
-      speechFinalRef.current = final.trim();
-      const full = `${final}${interim}`.trim();
-      if (full) {
-        speechCurrentRef.current = full;
-        setTranscript(full);
-      }
-    };
-
-    rec.onerror = (e: any) => {
-      setSpeechOn(false);
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // ignore
+    recognitionRef.current = startSpeechSession({
+      interimResults: true,
+      onResult: ({ final, interim }) => {
+        // Se recalcula el texto completo en cada evento (no se acumula),
+        // para que el provisional (interim) no se duplique.
+        speechFinalRef.current = final;
+        const full = `${final} ${interim}`.trim();
+        if (full) {
+          speechCurrentRef.current = full;
+          setTranscript(full);
         }
+      },
+      onError: (code) => {
+        setSpeechOn(false);
+        recognitionRef.current?.stop();
         recognitionRef.current = null;
-      }
-      const errorMsg =
-        e?.error === "not-allowed" || e?.error === "service-not-allowed"
-          ? "Micrófono no permitido. Activa el permiso de voz o escribe la consulta."
-          : "No se pudo captar tu voz. Intenta de nuevo o escribe la consulta.";
-      setError(errorMsg);
-      setPhase("IDLE");
-    };
-
-    rec.onend = () => {
-      setSpeechOn(false);
-      recognitionRef.current = null;
-      // Se envía al terminar la escucha, con la oración completa.
-      if (sessionFinalDeliveredRef.current) return;
-      const text =
-        speechFinalRef.current.trim() || speechCurrentRef.current.trim();
-      if (!text) {
-        setError("No se captó tu voz. Escribe la consulta o pulsa un paciente asignado.");
+        setError(
+          code === "not-allowed"
+            ? "Micrófono no permitido. Activa el permiso de voz o escribe la consulta."
+            : `${speechErrorMessage(code)} También puedes escribir la consulta.`,
+        );
         setPhase("IDLE");
-        return;
-      }
-      speechCurrentRef.current = text;
-      sessionFinalDeliveredRef.current = true;
-      submitSpeech();
-    };
-
-    rec.start();
+      },
+      onEnd: () => {
+        setSpeechOn(false);
+        recognitionRef.current = null;
+        // Se envía al terminar la escucha, con la oración completa.
+        if (sessionFinalDeliveredRef.current) return;
+        const text =
+          speechFinalRef.current.trim() || speechCurrentRef.current.trim();
+        if (!text) {
+          setError("No se captó tu voz. Escribe la consulta o pulsa un paciente asignado.");
+          setPhase("IDLE");
+          return;
+        }
+        speechCurrentRef.current = text;
+        sessionFinalDeliveredRef.current = true;
+        submitSpeech();
+      },
+    });
     return true;
   };
 

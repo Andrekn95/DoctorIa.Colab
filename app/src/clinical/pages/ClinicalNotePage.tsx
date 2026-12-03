@@ -59,6 +59,12 @@ import {
   type CaptureEvent,
   type CaptureState,
 } from "../../client/voice/captureFsm";
+import {
+  isSpeechInputSupported,
+  type SpeechSession,
+  speechErrorMessage,
+  startSpeechSession,
+} from "../../client/voice/speechInput";
 import { ttsService } from "../services/tts.service";
 
 export function ClinicalNotePage() {
@@ -131,12 +137,12 @@ function ClinicalNotePageContent() {
   // Dictado por voz a nivel de nota
   const [isDictating, setIsDictating] = useState(false);
   const [dictationTranscript, setDictationTranscript] = useState("");
-  const pageRecognitionRef = useRef<any>(null);
+  const pageRecognitionRef = useRef<SpeechSession | null>(null);
 
   // Captura guiada (FSM Formulario 002 → secciones SOAP)
   const [capture, setCapture] = useState<CaptureState>(initialCaptureState);
   const captureRef = useRef<CaptureState>(capture);
-  const captureRecRef = useRef<any>(null);
+  const captureRecRef = useRef<SpeechSession | null>(null);
   const micSuppressedRef = useRef(false);
   const draftRef = useRef(draft);
 
@@ -150,74 +156,41 @@ function ClinicalNotePageContent() {
 
   const stopCaptureRecognition = () => {
     micSuppressedRef.current = true;
-    const rec = captureRecRef.current;
+    captureRecRef.current?.stop();
     captureRecRef.current = null;
-    if (rec) {
-      rec.onend = null;
-      rec.onresult = null;
-      try {
-        rec.stop();
-      } catch {
-        // ignore
-      }
-    }
   };
 
   const stopPageDictation = () => {
-    if (pageRecognitionRef.current) {
-      try {
-        pageRecognitionRef.current.stop();
-      } catch {
-        // ignore
-      }
-      pageRecognitionRef.current = null;
-    }
+    pageRecognitionRef.current?.stop();
+    pageRecognitionRef.current = null;
     setIsDictating(false);
   };
 
   const startPageDictation = () => {
-    const SR =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) {
-      toast({
-        title: "Reconocimiento no disponible",
-        description: "Tu navegador no soporta entrada de voz.",
-        variant: "destructive",
-      });
-      return;
-    }
-
     stopPageDictation();
-
-    const rec = new SR();
-    pageRecognitionRef.current = rec;
-    rec.lang = "es-ES";
-    rec.continuous = true;
-    rec.interimResults = true;
-
-    rec.onresult = (e: any) => {
-      let final = "";
-      let interim = "";
-      for (let i = 0; i < e.results.length; i++) {
-        if (e.results[i].isFinal) {
-          final += e.results[i][0].transcript + " ";
-        } else {
-          interim += e.results[i][0].transcript + " ";
-        }
-      }
-      setDictationTranscript((final + interim).trim());
-    };
-
-    rec.onerror = () => {
-      setIsDictating(false);
-    };
-
-    rec.onend = () => {
-      setIsDictating(false);
-      pageRecognitionRef.current = null;
-    };
-
-    rec.start();
+    const session = startSpeechSession({
+      continuous: true,
+      interimResults: true,
+      onResult: ({ final, interim }) => {
+        setDictationTranscript(`${final} ${interim}`.trim());
+      },
+      onError: (code) => {
+        setIsDictating(false);
+        pageRecognitionRef.current = null;
+        if (code === "no-speech") return;
+        toast({
+          title: "Dictado detenido",
+          description: speechErrorMessage(code),
+          variant: "destructive",
+        });
+      },
+      onEnd: () => {
+        setIsDictating(false);
+        pageRecognitionRef.current = null;
+      },
+    });
+    if (!session) return;
+    pageRecognitionRef.current = session;
     setIsDictating(true);
   };
 
@@ -350,48 +323,34 @@ function ClinicalNotePageContent() {
   // El host aplica los efectos de la FSM: TTS (tts.service), micrófono
   // (SpeechRecognition con barge-in) y persistDraft (secciones SOAP).
   const startCaptureRecognition = () => {
-    if (captureRecRef.current) return;
-    const SR =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return;
+    if (captureRecRef.current || !isSpeechInputSupported()) return;
 
     micSuppressedRef.current = false;
-    const rec = new SR();
-    captureRecRef.current = rec;
-    rec.lang = "es-ES";
-    rec.continuous = true;
-    rec.interimResults = false;
-
-    rec.onresult = (e: any) => {
-      let final = "";
-      for (let i = 0; i < e.results.length; i++) {
-        if (e.results[i].isFinal) {
-          final += e.results[i][0].transcript + " ";
+    captureRecRef.current = startSpeechSession({
+      continuous: true,
+      onResult: ({ final }) => {
+        if (final) dispatchCapture({ type: "TRANSCRIPT", text: final });
+      },
+      onError: (code) => {
+        // Errores pasajeros: onEnd reanuda si la FSM sigue esperando.
+        // Los permanentes cortan el reintento para no entrar en bucle.
+        if (code !== "not-allowed" && code !== "network") return;
+        micSuppressedRef.current = true;
+        toast({
+          title: "Captura guiada sin micrófono",
+          description: speechErrorMessage(code),
+          variant: "destructive",
+        });
+      },
+      onEnd: () => {
+        captureRecRef.current = null;
+        const st = captureRef.current;
+        const waiting = st.step === "LISTEN" || st.step === "CONFIRM";
+        if (!micSuppressedRef.current && waiting) {
+          startCaptureRecognition();
         }
-      }
-      const text = final.trim();
-      if (text) dispatchCapture({ type: "TRANSCRIPT", text });
-    };
-
-    rec.onerror = () => {
-      // Silencioso: onend se encarga de reanudar si la FSM sigue esperando.
-    };
-
-    rec.onend = () => {
-      if (captureRecRef.current !== rec) return;
-      captureRecRef.current = null;
-      const st = captureRef.current;
-      const waiting = st.step === "LISTEN" || st.step === "CONFIRM";
-      if (!micSuppressedRef.current && waiting) {
-        startCaptureRecognition();
-      }
-    };
-
-    try {
-      rec.start();
-    } catch {
-      // ignore
-    }
+      },
+    });
   };
 
   const runCaptureEffects = (effects: CaptureEffect[]) => {

@@ -1,4 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
+import os from "node:os";
+import path from "node:path";
 import { defineConfig } from "vite";
 import { wasp } from "wasp/client/vite";
 
@@ -10,8 +12,18 @@ const runsOnWindowsMount = process.cwd().startsWith("/mnt/");
 
 export default defineConfig({
   plugins: [wasp(), tailwindcss()],
+  // En /mnt (y más aún bajo OneDrive) Windows bloquea el rename de
+  // node_modules/.vite/deps (EACCES) y la página queda recargando en blanco:
+  // la caché de dependencias va al disco Linux de WSL.
+  cacheDir: runsOnWindowsMount
+    ? path.join(os.tmpdir(), "doctoria-vite-cache")
+    : undefined,
   server: {
     open: true,
+    // Si el 3000 está ocupado (otro `wasp start` abierto), Vite saltaría al 3001
+    // y le quitaría el puerto al servidor: la app quedaría en blanco sin error claro.
+    port: 3000,
+    strictPort: true,
     watch: runsOnWindowsMount
       ? {
           usePolling: true,

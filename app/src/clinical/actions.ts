@@ -71,6 +71,7 @@ import {
   generateEpicrisisFromHistory,
   generateAddendumDraft,
   AIInvalidResponseError,
+  interpretVoiceCommand,
 } from "./services/aiService";
 import {
   validateConfirmableNote,
@@ -2354,7 +2355,10 @@ export const createNoteFromVoice: CreateNoteFromVoice<
     rawArgs,
   );
 
-  const command = parseVoiceCommand(query);
+  // Tarea VOICE de IA (opt-in) con respaldo en las reglas deterministas.
+  const aiCommand = await interpretVoiceCommand(query);
+  const command = aiCommand ?? parseVoiceCommand(query);
+  const interpretedBy = aiCommand ? "AI" : "RULES";
 
   // Solo pacientes autorizados para este mÃ©dico.
   const authorizedPatients = await context.entities.SyntheticPatient.findMany({
@@ -2375,6 +2379,7 @@ export const createNoteFromVoice: CreateNoteFromVoice<
       metadata: {
         queryLength: String(query.length),
         matched: String(!!match),
+        interpretedBy,
       },
     });
 
@@ -2432,6 +2437,7 @@ export const createNoteFromVoice: CreateNoteFromVoice<
       phase: "MEDICO",
       status: created.status,
       patientMatchedBy: /^pac-\d+$/i.test(command.patientQuery) ? "pac" : "name",
+      interpretedBy,
     },
   });
 

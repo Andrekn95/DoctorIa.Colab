@@ -5,12 +5,17 @@
 // FASE 2 (refactor conservador):
 // - Llamada centralizada `callOpenRouter(messages)` con timeout 30s (RNF-011) y
 //   reintentos 429/5xx respetando Retry-After (ya existentes, se mantienen).
-// - Modelo configurable vía OPENROUTER_MODEL (validado en src/env.ts).
+// - Modelos por tarea (AITask): AI_MODEL_NOTES / AI_MODEL_VOICE, con
+//   OPENROUTER_MODEL como respaldo de NOTES (validados en src/env.ts).
 // - Validación Zod de la estructura de respuesta: si falla lanza
 //   AIInvalidResponseError (code: "AI_INVALID_RESPONSE_ERROR").
 
 import { env } from "wasp/server";
 import { z } from "zod";
+import {
+  validateAIVoiceCommand,
+  type VoiceCommand,
+} from "./voiceAssistant";
 
 export type AIMode = "NOTE" | "EPICRISIS";
 
@@ -61,7 +66,6 @@ export interface AIService {
   ): Promise<AIAddendumOutput>;
 }
 
-const AI_TIMEOUT_MS = 25_000; // Presupuesto de tiempo seguro (< 45s acumulado) para evitar timeout 504 en Render (RNF-011)
 
 // Maps empty/null/"null" strings to a real TypeScript null (RNF-004: original preserved as-is).
 function cleanResponseString(val: unknown): string | null {
@@ -140,24 +144,68 @@ function parseAIResponse<T>(schema: z.ZodType<T>, raw: unknown): T {
 
 // ─────────────────────────── TRANSPORTE OpenRouter ───────────────────────────
 
-const SYSTEM_PROMPT =
+// Tareas de IA separadas: cada una con su prompt de sistema, modelo, tiempo
+// máximo y reintentos. Comparten el transporte (OpenJarvis → OpenRouter).
+//   - NOTES: bitácora/nota, epicrisis y adendas. Prioriza fidelidad.
+//   - VOICE: interpreta órdenes de voz. Prioriza latencia; nunca redacta
+//     contenido clínico. Opt-in: solo se activa si AI_MODEL_VOICE está definido.
+export type AITask = "NOTES" | "VOICE";
+
+const NOTES_SYSTEM_PROMPT =
   "Eres un asistente clínico de alta precisión que estructura registros médicos en JSON. " +
   "Nunca inventes información clínica. Responde SOLO con un objeto JSON válido, sin texto adicional.";
+
+const VOICE_SYSTEM_PROMPT =
+  "Interpretas órdenes de voz de un médico dentro de una aplicación clínica. " +
+  "Solo clasificas la orden y copias literalmente los fragmentos pedidos: nunca redactas, " +
+  "resumes, corriges ni completas contenido clínico. Responde SOLO con un objeto JSON válido.";
+
+const DEFAULT_NOTES_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
+
+interface AITaskProfile {
+  systemPrompt: string;
+  model: string;
+  timeoutMs: number;
+  maxRetries: number;
+  fallbackModels: string[];
+}
+
+function getTaskProfile(task: AITask): AITaskProfile {
+  if (task === "VOICE") {
+    return {
+      systemPrompt: VOICE_SYSTEM_PROMPT,
+      model: env.AI_MODEL_VOICE ?? "",
+      timeoutMs: 6_000,
+      maxRetries: 0,
+      fallbackModels: [],
+    };
+  }
+  return {
+    systemPrompt: NOTES_SYSTEM_PROMPT,
+    model: env.AI_MODEL_NOTES || env.OPENROUTER_MODEL || DEFAULT_NOTES_MODEL,
+    // Presupuesto seguro (< 45s acumulado) para evitar 504 en Render (RNF-011).
+    timeoutMs: 25_000,
+    // Reintenta ante 429/5xx con backoff respetando Retry-After.
+    maxRetries: 1,
+    fallbackModels: FALLBACK_MODELS,
+  };
+}
+
+export function isVoiceAIEnabled(): boolean {
+  return Boolean(env.AI_MODEL_VOICE);
+}
 
 interface ChatMessage {
   role: "system" | "user";
   content: string;
 }
 
-function buildMessages(userPrompt: string): ChatMessage[] {
+function buildMessages(userPrompt: string, task: AITask = "NOTES"): ChatMessage[] {
   return [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: getTaskProfile(task).systemPrompt },
     { role: "user", content: userPrompt },
   ];
 }
-
-// Reintenta ante 429/5xx con backoff respetando Retry-After (resiliencia en producción con tope de tiempo total).
-const AI_MAX_RETRIES = 1;
 
 const FALLBACK_MODELS = [
   "meta-llama/llama-3.3-70b-instruct:free",
@@ -170,6 +218,7 @@ const FALLBACK_MODELS = [
 async function callOpenRouterOnce(
   messages: ChatMessage[],
   modelName: string,
+  timeoutMs: number,
 ): Promise<any> {
   const apiKey = env.OPENROUTER_API_KEY;
   if (!apiKey) {
@@ -186,7 +235,7 @@ async function callOpenRouterOnce(
   };
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(url, {
@@ -237,26 +286,27 @@ async function callOpenRouterOnce(
     clearTimeout(timeoutId);
     if (error.name === "AbortError") {
       throw new Error(
-        `Timeout al llamar al asistente de IA (${AI_TIMEOUT_MS / 1000}s superados).`,
+        `Timeout al llamar al asistente de IA (${timeoutMs / 1000}s superados).`,
       );
     }
     throw error;
   }
 }
 
-async function callOpenRouter(messages: ChatMessage[]): Promise<any> {
-  const preferredModel =
-    env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free";
+async function callOpenRouter(
+  messages: ChatMessage[],
+  profile: AITaskProfile,
+): Promise<any> {
   const modelQueue = Array.from(
-    new Set([preferredModel, ...FALLBACK_MODELS]),
+    new Set([profile.model, ...profile.fallbackModels]),
   );
 
   let lastError: any;
 
   for (const model of modelQueue) {
-    for (let attempt = 0; attempt <= AI_MAX_RETRIES; attempt++) {
+    for (let attempt = 0; attempt <= profile.maxRetries; attempt++) {
       try {
-        return await callOpenRouterOnce(messages, model);
+        return await callOpenRouterOnce(messages, model, profile.timeoutMs);
       } catch (error: any) {
         lastError = error;
         // Si el modelo da 404 (modelo descontinuado/no disponible), pasar al siguiente modelo inmediatamente
@@ -266,7 +316,7 @@ async function callOpenRouter(messages: ChatMessage[]): Promise<any> {
           );
           break;
         }
-        if (error?.retryable && attempt < AI_MAX_RETRIES) {
+        if (error?.retryable && attempt < profile.maxRetries) {
           const base = error.retryAfterMs ?? 1000 * (attempt + 1);
           const wait = Math.min(base, 5000);
           await new Promise((resolve) => setTimeout(resolve, wait));
@@ -297,6 +347,7 @@ function getOpenJarvisEndpoint(): string | null {
 async function callOpenJarvisOnce(
   messages: ChatMessage[],
   endpoint: string,
+  timeoutMs: number,
 ): Promise<any> {
   const modelName =
     process.env.OPENJARVIS_MODEL ||
@@ -316,7 +367,7 @@ async function callOpenJarvisOnce(
   };
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(endpoint, {
@@ -354,7 +405,7 @@ async function callOpenJarvisOnce(
     clearTimeout(timeoutId);
     if (error.name === "AbortError") {
       throw new Error(
-        `Timeout al llamar a OpenJarvis local (${AI_TIMEOUT_MS / 1000}s superados).`,
+        `Timeout al llamar a OpenJarvis local (${timeoutMs / 1000}s superados).`,
       );
     }
     throw error;
@@ -363,23 +414,31 @@ async function callOpenJarvisOnce(
 
 // Enrutador unificado: prefiere OpenJarvis si está configurado en el entorno local;
 // si no está configurado o falla, recurre a OpenRouter sin interrumpir el servicio.
-async function callAIProvider(messages: ChatMessage[]): Promise<any> {
+async function callAIProvider(
+  messages: ChatMessage[],
+  task: AITask = "NOTES",
+): Promise<any> {
+  const profile = getTaskProfile(task);
   const openJarvisEndpoint = getOpenJarvisEndpoint();
   if (openJarvisEndpoint) {
     try {
-      return await callOpenJarvisOnce(messages, openJarvisEndpoint);
+      return await callOpenJarvisOnce(
+        messages,
+        openJarvisEndpoint,
+        profile.timeoutMs,
+      );
     } catch (localErr: any) {
       console.warn(
         `[aiService] OpenJarvis local no respondió (${localErr?.message}). Probando fallback a OpenRouter...`,
       );
       if (env.OPENROUTER_API_KEY) {
-        return await callOpenRouter(messages);
+        return await callOpenRouter(messages, profile);
       }
       throw localErr;
     }
   }
 
-  return await callOpenRouter(messages);
+  return await callOpenRouter(messages, profile);
 }
 
 // ───────────────────────────── OPERACIONES DE IA ─────────────────────────────
@@ -514,6 +573,38 @@ Instrucción del profesional:
     sections: parsed.sections,
     unclassifiedContent: parsed.unclassifiedContent ?? null,
   };
+}
+
+// Interpreta una orden de voz (tarea VOICE). Devuelve null si la tarea está
+// desactivada, falla o tarda: quien llama recurre a las reglas (parseVoiceCommand).
+// No redacta contenido clínico: validateAIVoiceCommand exige que el dictado
+// sea un fragmento literal de la orden.
+export async function interpretVoiceCommand(
+  query: string,
+): Promise<VoiceCommand | null> {
+  if (!isVoiceAIEnabled()) return null;
+
+  const prompt = `Clasifica la siguiente orden de voz de un médico.
+Devuelve EXACTAMENTE este objeto JSON (sin texto adicional):
+{ "intent": "", "patientQuery": "", "clinicalText": "" }
+Reglas estrictas:
+1. "intent": "CREATE_NOTE" si pide anotar, registrar o crear una nota; "RETRIEVE" si pide un resumen, ficha o datos de un paciente; "UNKNOWN" si no es ninguna o dudas.
+2. "patientQuery": el nombre o el ID (PAC-NNN) del paciente, copiado tal cual aparece en la orden.
+3. "clinicalText": solo para CREATE_NOTE, el fragmento clínico a anotar copiado LITERALMENTE de la orden, sin cambiar ni añadir palabras. Si no hay, "".
+4. No interpretes, resumas ni corrijas el contenido clínico.
+
+Orden de voz:
+"${query}"`;
+
+  try {
+    const raw = await callAIProvider(buildMessages(prompt, "VOICE"), "VOICE");
+    return validateAIVoiceCommand(raw, query);
+  } catch (error: any) {
+    console.warn(
+      `[aiService] Tarea VOICE no disponible (${error?.status ?? error?.name ?? "error"}), se usan reglas.`,
+    );
+    return null;
+  }
 }
 
 // Instancia unificada (inyección simple en actions/tests).

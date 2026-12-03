@@ -10,6 +10,12 @@ import {
 } from "../../client/components/ui/card";
 import { VoiceOrb, type VoiceAssistantState } from "./VoiceOrb";
 import { toast } from "../../client/hooks/use-toast";
+import {
+  isSpeechInputSupported,
+  type SpeechSession,
+  speechErrorMessage,
+  startSpeechSession,
+} from "../../client/voice/speechInput";
 
 export function PatientQuickActions({
   noteCount,
@@ -29,85 +35,67 @@ export function PatientQuickActions({
   onGenerateEpicrisis: () => void;
 }) {
   const [orbState, setOrbState] = useState<VoiceAssistantState>("IDLE");
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechSession | null>(null);
+  const noteTextRef = useRef(newNoteText);
+  const onTextChangeRef = useRef(onNewNoteTextChange);
 
   useEffect(() => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = "es-ES";
-
-      recognition.onstart = () => {
-        setOrbState("LISTENING");
-      };
-
-      recognition.onresult = (event: any) => {
-        let currentTranscript = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          currentTranscript += event.results[i][0].transcript;
-        }
-        if (event.results[event.results.length - 1].isFinal) {
-          onNewNoteTextChange(
-            newNoteText ? `${newNoteText} ${currentTranscript.trim()}` : currentTranscript.trim(),
-          );
-        }
-      };
-
-      recognition.onerror = () => {
-        setOrbState("IDLE");
-      };
-
-      recognition.onend = () => {
-        setOrbState("IDLE");
-      };
-
-      recognitionRef.current = recognition;
-    }
+    noteTextRef.current = newNoteText;
+    onTextChangeRef.current = onNewNoteTextChange;
   }, [newNoteText, onNewNoteTextChange]);
 
+  useEffect(() => () => recognitionRef.current?.stop(), []);
+
   const toggleVoiceDictation = () => {
-    if (!recognitionRef.current) {
-      // Demo / fallback si el navegador no tiene Web Speech API
-      if (orbState === "IDLE") {
-        setOrbState("LISTENING");
-        toast({
-          title: "🎙️ Dictado por Voz Activado",
-          description: "Dicta tu nota clínica. Se transcribirá automáticamente en el campo de texto.",
-        });
-        setTimeout(() => {
-          setOrbState("PROCESSING");
-          setTimeout(() => {
-            const demoDictation = "Paciente refiere cefalea de 3 días de evolución acompañado de mareos leves. Al examen físico se encuentra normotenso con signos vitales estables.";
-            onNewNoteTextChange(newNoteText ? `${newNoteText}\n${demoDictation}` : demoDictation);
-            setOrbState("IDLE");
-            toast({ title: "Texto transcrito correctamente" });
-          }, 1500);
-        }, 3000);
-      } else {
-        setOrbState("IDLE");
-      }
+    if (!isSpeechInputSupported()) {
+      toast({
+        title: "Dictado por voz no disponible",
+        description: speechErrorMessage("unsupported"),
+        variant: "destructive",
+      });
       return;
     }
 
     if (orbState === "LISTENING") {
-      recognitionRef.current.stop();
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
       setOrbState("IDLE");
-    } else {
-      try {
-        recognitionRef.current.start();
-        setOrbState("LISTENING");
-        toast({
-          title: "🎙️ Asistente de Voz Escuchando...",
-          description: "Habla con claridad. Tu dictado se escribirá directamente en la nota.",
-        });
-      } catch (err) {
-        recognitionRef.current.stop();
-        setOrbState("IDLE");
-      }
+      return;
     }
+
+    const session = startSpeechSession({
+      continuous: true,
+      interimResults: true,
+      onStart: () => setOrbState("LISTENING"),
+      onResult: ({ latest, latestIsFinal }) => {
+        if (!latestIsFinal) return;
+        const current = noteTextRef.current;
+        const next = current ? `${current} ${latest}` : latest;
+        noteTextRef.current = next;
+        onTextChangeRef.current(next);
+      },
+      onError: (code) => {
+        recognitionRef.current = null;
+        setOrbState("IDLE");
+        if (code === "no-speech") return;
+        toast({
+          title: "Dictado detenido",
+          description: speechErrorMessage(code),
+          variant: "destructive",
+        });
+      },
+      onEnd: () => {
+        recognitionRef.current = null;
+        setOrbState("IDLE");
+      },
+    });
+    if (!session) return;
+    recognitionRef.current = session;
+    setOrbState("LISTENING");
+    toast({
+      title: "🎙️ Asistente de Voz Escuchando...",
+      description: "Habla con claridad. Tu dictado se escribirá directamente en la nota.",
+    });
   };
 
   return (
@@ -119,7 +107,7 @@ export function PatientQuickActions({
         </CardTitle>
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-muted-foreground hidden sm:inline-block mono-label">
-            {orbState === "LISTENING" ? "Escuchando dictado..." : orbState === "PROCESSING" ? "Procesando..." : "Dictado por Voz"}
+            {orbState === "LISTENING" ? "Escuchando dictado..." : "Dictado por Voz"}
           </span>
           <Button
             type="button"

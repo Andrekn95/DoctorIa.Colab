@@ -14,6 +14,10 @@ export const serverEnvValidationSchema = defineEnvValidationSchema(
     OPENROUTER_MODEL: z
       .string()
       .default("meta-llama/llama-3.3-70b-instruct:free"),
+    // Modelo por tarea de IA (aiService.ts → AITask). NOTES usa OPENROUTER_MODEL si no se define.
+    AI_MODEL_NOTES: z.string().optional(),
+    // Interpretación de órdenes de voz por IA: desactivada si no se define (se usan reglas).
+    AI_MODEL_VOICE: z.string().optional(),
     // Soporte para OpenJarvis / Inferencia Local (On-Premise / Edge AI)
     OPENJARVIS_BASE_URL: z.string().optional(),
     OPENJARVIS_MODEL: z.string().optional(),

@@ -223,6 +223,37 @@ export function parseVoiceCommand(query: string): VoiceCommand {
   return { intent: "CREATE_NOTE", patientQuery: afterPhrase, clinicalText: undefined };
 }
 
+// Valida la interpretación de la IA (tarea VOICE) contra la orden original.
+// La IA solo clasifica: el paciente citado y el dictado deben estar LITERALMENTE
+// en lo que dijo el médico. Si algo no cuadra devuelve null y se usan las reglas.
+export function validateAIVoiceCommand(
+  raw: unknown,
+  query: string,
+): VoiceCommand | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { intent, patientQuery, clinicalText } = raw as Record<string, unknown>;
+  if (intent !== "RETRIEVE" && intent !== "CREATE_NOTE") return null;
+  if (typeof patientQuery !== "string" || !patientQuery.trim()) return null;
+
+  const fold = (s: string) => stripAccents(s).toLowerCase().replace(/\s+/g, " ").trim();
+  if (!fold(query).includes(fold(patientQuery))) return null;
+
+  if (clinicalText == null || clinicalText === "") {
+    return { intent, patientQuery: patientQuery.trim() };
+  }
+  if (intent !== "CREATE_NOTE" || typeof clinicalText !== "string") return null;
+
+  // Se devuelve el fragmento tal cual lo dijo el médico (no la versión de la IA).
+  const wanted = clinicalText.trim().toLowerCase();
+  const at = query.toLowerCase().indexOf(wanted);
+  if (!wanted || at < 0) return null;
+  return {
+    intent,
+    patientQuery: patientQuery.trim(),
+    clinicalText: query.slice(at, at + wanted.length),
+  };
+}
+
 // Extrae el dictado clínico: resto del texto tras la mención del paciente,
 // eliminando conectores iniciales ("que", "presenta", etc.).
 function clinicalTextAfter(
