@@ -83,6 +83,11 @@ export function MicButton({
           </>
         )}
       </div>
+      {recorder.error && (
+        <p role="alert" className="max-w-sm text-center text-xs text-destructive">
+          {recorder.error}
+        </p>
+      )}
     </div>
   );
 }

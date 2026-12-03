@@ -23,6 +23,8 @@ export type AuditAction =
   | "CREATE_ADDENDUM"
   | "VOICE_ASSISTANT_QUERY"
   | "VOICE_NOTE_CREATE"
+  | "ANALYZE_CONSULTATION"
+  | "SAVE_CONSULTATION"
   | "DELETE_NOTE"
   | "MANAGE_CITA"
   | "PRINT_EPICRISIS"
@@ -42,7 +44,8 @@ export type AuditResourceType =
   | "CITA"
   | "USER"
   | "SYSTEM"
-  | "DOCUMENT";
+  | "DOCUMENT"
+  | "PRESCRIPTION";
 
 export interface CreateAuditEntryArgs {
   userId: string;

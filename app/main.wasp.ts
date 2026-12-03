@@ -9,6 +9,7 @@ import { PendingRoleActivationPage } from "./src/patient/pages/PendingRoleActiva
 import { PrivacyPolicyPage } from "./src/legal/PrivacyPolicyPage" with { type: "ref" };
 import { TermsOfServicePage } from "./src/legal/TermsOfServicePage" with { type: "ref" };
 import { seedSyntheticClinicalData } from "./src/server/scripts/dbSeeds" with { type: "ref" };
+import { seedDemoAgendaLauraMendez } from "./src/server/scripts/demoAgendaSeed" with { type: "ref" };
 import { serverMiddlewareFn } from "./src/server/serverMiddleware" with { type: "ref" };
 import { setupServer } from "./src/serverSetup" with { type: "ref" };
 import { setupClient } from "./src/clientSetup" with { type: "ref" };
@@ -32,6 +33,7 @@ export default app({
   db: {
     seeds: [
       seedSyntheticClinicalData,
+      seedDemoAgendaLauraMendez,
     ],
   },
   client: {

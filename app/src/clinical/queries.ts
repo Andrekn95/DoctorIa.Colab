@@ -280,6 +280,8 @@ type HistoryNote = {
   status: string;
   noteType: string;
   originalText: string;
+  motivoConsulta: string | null;
+  valoracionClinica: string | null;
   addendumReason: string | null;
   createdAt: Date;
   author: PersonSummary;

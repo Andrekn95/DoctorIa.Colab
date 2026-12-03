@@ -7,14 +7,16 @@
 //   - el micrófono, que se minimiza a una píldora flotante al cambiar de vista
 //     para que la grabación siga mientras el médico consulta otra cosa.
 //
-// ESTRUCTURA: la captura de voz y el armado automático de la historia clínica
-// llegan en la siguiente fase (ver CONS-01 y VOZ-01 en CONTEXT.md).
+// El micrófono transcribe la conversación en vivo. "Armar historia clínica"
+// pide a DoctorIA una propuesta (secciones de la nota + medicamentos) que el
+// médico revisa y confirma antes de guardarla (ConsultationReview).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { useAuth } from "wasp/client/auth";
 import {
+  analyzeConsultationTranscript,
   getConsultationSession,
   updateCitaStatus,
   useAction,
@@ -28,20 +30,28 @@ import {
   Loader2,
   MessagesSquare,
   Pill,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "../../client/utils";
 import { toast } from "../../client/hooks/use-toast";
 import { useConfirm } from "../../client/hooks/use-confirm";
 import { useConsultationRecorder } from "../consultation/useConsultationRecorder";
 import { MicButton, MicUnavailableNote, MiniRecorder } from "../consultation/MicControls";
-import { ConsultationChat, type ChatMessage } from "../consultation/ConsultationChat";
+import { ConsultationChat, type ChatMessage, type ChatRole } from "../consultation/ConsultationChat";
+import { ConsultationReview } from "../consultation/ConsultationReview";
+import {
+  clearConversationDraft,
+  loadConversationDraft,
+  saveConversationDraft,
+} from "../consultation/conversationDraft";
 import {
   AllergyBanner,
   CertificatePanel,
   HistoryPanel,
   MedicationsPanel,
 } from "../consultation/ConsultationPanels";
-import type { ConsultationSession } from "../consultation";
+import type { ConsultationSession, SaveConsultationResult } from "../consultation";
+import type { ConsultationExtraction } from "../services/consultationExtraction";
 
 type View = "conversacion" | "historial" | "certificado" | "medicamentos";
 
@@ -96,33 +106,87 @@ function ConsultationScreen({ session }: { session: ConsultationSession }) {
   const navigate = useNavigate();
   const { cita, patient } = session;
   const [view, setView] = useState<View>("conversacion");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const recorder = useConsultationRecorder();
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    loadConversationDraft(cita.id),
+  );
+  const addMessage = (role: ChatRole, text: string) =>
+    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role, text, at: new Date() }]);
+  const recorder = useConsultationRecorder((text) => addMessage("transcripcion", text));
   const updateStatusFn = useAction(updateCitaStatus);
+  const analyzeFn = useAction(analyzeConsultationTranscript);
   const { confirm, ConfirmDialog } = useConfirm();
   const [finishing, setFinishing] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [savedNoteCount, setSavedNoteCount] = useState(session.savedNoteCount);
+  // El médico pidió finalizar: al guardar la historia, la cita se completa.
+  const [finishAfterSave, setFinishAfterSave] = useState(false);
+  const [review, setReview] = useState<{
+    transcript: string;
+    extraction: ConsultationExtraction;
+    aiAssisted: boolean;
+  } | null>(null);
 
   const inProgress = cita.status === "IN_PROGRESS";
 
-  const addMessage = (text: string) =>
-    setMessages((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), role: "medico", text, at: new Date() },
-    ]);
+  useEffect(() => {
+    saveConversationDraft(cita.id, messages);
+  }, [cita.id, messages]);
 
-  const finish = async () => {
-    const ok = await confirm({
-      title: "¿Finalizar la cita?",
-      description:
-        "La cita pasará a Completada. Revisa y confirma la nota clínica después desde el historial del paciente.",
-      confirmText: "Finalizar cita",
-      cancelText: "Seguir en consulta",
+  // Lo que se envía a la IA y queda como texto original de la nota: la
+  // transcripción y lo escrito por el médico, sin los avisos de DoctorIA.
+  const transcript = messages
+    .filter((m) => m.role !== "asistente")
+    .map((m) => m.text)
+    .join("\n");
+
+  const openManualReview = (text: string) =>
+    setReview({
+      transcript: text,
+      aiAssisted: false,
+      extraction: {
+        sections: {
+          motivoConsulta: cita.reason,
+          notaClinica: text || null,
+          examenFisico: null,
+          valoracionClinica: null,
+          planIndicaciones: null,
+        },
+        medications: [],
+        unclassifiedContent: null,
+      },
     });
-    if (!ok) return;
+
+  // Devuelve false si el médico no llegó a la pantalla de revisión.
+  const buildHistory = async (): Promise<boolean> => {
+    if (recorder.status === "recording") recorder.pause();
+    // Incluye la frase que se estaba escuchando al pausar.
+    const text = [transcript, recorder.interim].filter(Boolean).join("\n").trim();
+    if (!text) return false;
+    setAnalyzing(true);
+    try {
+      const extraction = await analyzeFn({ citaId: cita.id, transcript: text });
+      setReview({ transcript: text, extraction, aiAssisted: true });
+      return true;
+    } catch (err: any) {
+      const ok = await confirm({
+        title: "DoctorIA no pudo armar la historia",
+        description: `${err?.message ?? "El asistente de IA no respondió."} Puedes completar la nota a mano con la conversación.`,
+        confirmText: "Completar a mano",
+        cancelText: "Volver a la conversación",
+      });
+      if (ok) openManualReview(text);
+      return ok;
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const completeCita = async () => {
     setFinishing(true);
     try {
       recorder.stop();
       await updateStatusFn({ citaId: cita.id, status: "COMPLETED" });
+      clearConversationDraft(cita.id);
       toast({ title: "Cita completada" });
       navigate(routes.ClinicalAgendaRoute.to);
     } catch (err: any) {
@@ -133,6 +197,67 @@ function ConsultationScreen({ session }: { session: ConsultationSession }) {
       });
       setFinishing(false);
     }
+  };
+
+  const onSaved = async (result: SaveConsultationResult) => {
+    setReview(null);
+    setSavedNoteCount((n) => n + 1);
+    setMessages([
+      {
+        id: crypto.randomUUID(),
+        role: "asistente",
+        text:
+          result.prescriptionCount > 0
+            ? `Guardé la nota clínica y ${result.prescriptionCount} medicamento(s). Confírmala con su CIE-11 desde Historial clínico.`
+            : "Guardé la nota clínica. Confírmala con su CIE-11 desde Historial clínico.",
+        at: new Date(),
+      },
+    ]);
+    toast({ title: "Historia clínica guardada" });
+    if (finishAfterSave) {
+      await completeCita();
+      return;
+    }
+    setView(result.prescriptionCount > 0 ? "medicamentos" : "historial");
+  };
+
+  const cancelReview = () => {
+    setReview(null);
+    setFinishAfterSave(false);
+  };
+
+  // Cada cita queda registrada en la historia clínica: no se finaliza con
+  // conversación sin guardar ni sin al menos una nota guardada en la cita.
+  const finish = async () => {
+    const hasPending = Boolean(transcript || recorder.interim);
+    if (hasPending || savedNoteCount === 0) {
+      const ok = await confirm({
+        title: "Guarda la historia clínica antes de finalizar",
+        description: hasPending
+          ? "Esta conversación todavía no está en la historia clínica del paciente. Revísala y guárdala; después la cita se finalizará."
+          : "Esta cita aún no tiene nota clínica. Complétala y guárdala; después la cita se finalizará.",
+        confirmText: hasPending ? "Armar historia clínica" : "Completar nota",
+        cancelText: "Seguir en consulta",
+      });
+      if (!ok) return;
+      setView("conversacion");
+      if (hasPending) {
+        setFinishAfterSave(await buildHistory());
+      } else {
+        openManualReview("");
+        setFinishAfterSave(true);
+      }
+      return;
+    }
+
+    const ok = await confirm({
+      title: "¿Finalizar la cita?",
+      description:
+        "La cita pasará a Completada. Confirma la nota clínica con su CIE-11 desde el historial del paciente.",
+      confirmText: "Finalizar cita",
+      cancelText: "Seguir en consulta",
+    });
+    if (ok) await completeCita();
   };
 
   return (
@@ -221,18 +346,45 @@ function ConsultationScreen({ session }: { session: ConsultationSession }) {
 
       {/* Contenido */}
       <main className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-4 px-[max(1rem,env(safe-area-inset-left,0px))] py-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:px-6">
-        {view === "conversacion" && (
+        {view === "conversacion" && review && (
+          <ConsultationReview
+            citaId={cita.id}
+            transcript={review.transcript}
+            extraction={review.extraction}
+            aiAssisted={review.aiAssisted}
+            onCancel={cancelReview}
+            onSaved={onSaved}
+            saveLabel={finishAfterSave ? "Guardar y finalizar cita" : undefined}
+          />
+        )}
+        {view === "conversacion" && !review && (
           <>
             <AllergyBanner allergies={patient.allergies} />
             <ConsultationChat
               messages={messages}
-              onSend={addMessage}
+              interim={recorder.interim}
+              onSend={(text) => addMessage("medico", text)}
               disabled={!inProgress}
               patientFirstName={patient.firstName}
             />
-            <div className="flex flex-col items-center gap-2 pt-1">
-              <MicButton recorder={recorder} disabled={!inProgress} />
+            <div className="flex flex-col items-center gap-3 pt-1">
+              <MicButton recorder={recorder} disabled={!inProgress || analyzing} />
               {!inProgress && <MicUnavailableNote />}
+              {inProgress && (
+                <button
+                  type="button"
+                  onClick={buildHistory}
+                  disabled={analyzing || (!transcript && !recorder.interim)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-wine-300 px-4 py-2 text-sm font-medium text-wine-700 hover:bg-accent disabled:opacity-40 dark:text-wine-200"
+                >
+                  {analyzing ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="size-4" />
+                  )}
+                  {analyzing ? "DoctorIA está armando la historia…" : "Armar historia clínica"}
+                </button>
+              )}
             </div>
           </>
         )}

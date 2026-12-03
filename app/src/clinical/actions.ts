@@ -255,7 +255,7 @@ type RequestAIStructuringResult = ClinicalNote | RequestAIStructuringConflict;
 // Mapea errores del servicio de IA a HttpError controlados (FASE 8):
 // - AIInvalidResponseError -> 502 (respuesta estructuralmente invÃ¡lida, nada se guardÃ³)
 // - resto (timeout/red/429) -> 504 (servicio no disponible)
-function mapAIServiceError(err: unknown): never {
+export function mapAIServiceError(err: unknown): never {
   if (err instanceof AIInvalidResponseError) {
     throw new HttpError(
       502,

@@ -16,6 +16,12 @@ import {
   validateAIVoiceCommand,
   type VoiceCommand,
 } from "./voiceAssistant";
+import {
+  buildConsultationPrompt,
+  consultationResponseSchema,
+  toConsultationExtraction,
+  type ConsultationExtraction,
+} from "./consultationExtraction";
 
 export type AIMode = "NOTE" | "EPICRISIS";
 
@@ -573,6 +579,16 @@ Instrucción del profesional:
     sections: parsed.sections,
     unclassifiedContent: parsed.unclassifiedContent ?? null,
   };
+}
+
+// Propuesta de nota y medicamentos a partir de la transcripción de una
+// consulta (CONS-01). Nada se guarda aquí: el médico revisa y confirma.
+export async function extractConsultationFromTranscript(
+  transcript: string,
+): Promise<ConsultationExtraction> {
+  const raw = await callAIProvider(buildMessages(buildConsultationPrompt(transcript)));
+  const parsed = parseAIResponse(consultationResponseSchema, raw);
+  return toConsultationExtraction(parsed, transcript);
 }
 
 // Interpreta una orden de voz (tarea VOICE). Devuelve null si la tarea está

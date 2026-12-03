@@ -1,12 +1,13 @@
 // Paneles de la consulta (CONS-01): Historial clínico, Certificado médico y
-// Medicamentos. ESTRUCTURA: Historial usa datos reales (getPatientHistory);
-// Certificado y Medicamentos muestran el armazón y lo que ya existe en la
-// ficha, a la espera de sus modelos/acciones propios.
+// Medicamentos. Historial (getPatientHistory) y Medicamentos
+// (getPatientPrescriptions) usan datos reales; Certificado es solo la vista
+// previa, a la espera de su emisión y firma.
 
 import { useState } from "react";
 import { Link as WaspRouterLink, routes } from "wasp/client/router";
 import { getPatientHistory, useQuery } from "wasp/client/operations";
-import { AlertTriangle, FileText, Loader2, Pill } from "lucide-react";
+import { AlertTriangle, FileText, Loader2 } from "lucide-react";
+import { PrescriptionList } from "../components/PrescriptionList";
 import type { ConsultationSession } from "../consultation";
 import { cn } from "../../client/utils";
 
@@ -112,7 +113,12 @@ export function HistoryPanel({ patient }: { patient: Patient }) {
                     {NOTE_STATUS[n.status] ?? n.status}
                   </span>
                 </div>
-                <p className="mt-2 line-clamp-4 text-sm leading-relaxed">{n.originalText}</p>
+                {n.motivoConsulta && (
+                  <p className="mt-2 text-sm font-medium">{n.motivoConsulta}</p>
+                )}
+                <p className="mt-1 line-clamp-4 text-sm leading-relaxed text-muted-foreground">
+                  {n.valoracionClinica ?? n.originalText}
+                </p>
                 <WaspRouterLink
                   to={routes.ClinicalNoteRoute.to}
                   params={{ noteId: n.id }}
@@ -245,19 +251,12 @@ export function MedicationsPanel({ patient }: { patient: Patient }) {
   return (
     <PanelShell
       title="Medicamentos"
-      subtitle="Lo que toma el paciente. Se actualizará con lo que se diga en la consulta."
+      subtitle="Registrados en las consultas, del más reciente al más antiguo"
     >
       <div className="flex flex-col gap-4">
         <AllergyBanner allergies={patient.allergies} />
 
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-4 py-8 text-center">
-          <Pill className="size-6 text-wine-500" />
-          <p className="text-sm font-medium">Todavía no hay medicamentos registrados</p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            Cuando el paciente mencione lo que toma (nombre, dosis y frecuencia), DoctorIA lo
-            añadirá aquí como borrador para que lo confirmes.
-          </p>
-        </div>
+        <PrescriptionList patientId={patient.id} />
 
         {patient.medicalHistory && (
           <div className="rounded-xl bg-muted/60 px-4 py-3">

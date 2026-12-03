@@ -1,14 +1,12 @@
-// Cajón de chat de la consulta (CONS-01).
-//
-// ESTRUCTURA: hoy muestra los mensajes que el médico escribe a mano. En la
-// fase de voz, aquí aparecerá la transcripción por turnos (médico / paciente)
-// y los avisos del asistente con lo que va armando de la historia clínica.
+// Cajón de chat de la consulta (CONS-01): la transcripción en vivo de la
+// conversación (sin separar quién habla), lo que el médico escribe a mano y
+// los avisos de DoctorIA.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { SendHorizontal, Sparkles } from "lucide-react";
 import { cn } from "../../client/utils";
 
-export type ChatRole = "medico" | "paciente" | "asistente";
+export type ChatRole = "medico" | "paciente" | "asistente" | "transcripcion";
 
 export interface ChatMessage {
   id: string;
@@ -21,17 +19,20 @@ const ROLE_LABEL: Record<ChatRole, string> = {
   medico: "Médico",
   paciente: "Paciente",
   asistente: "DoctorIA",
+  transcripcion: "Conversación",
 };
 
 const timeFmt = new Intl.DateTimeFormat("es-EC", { hour: "2-digit", minute: "2-digit" });
 
 export function ConsultationChat({
   messages,
+  interim,
   onSend,
   disabled,
   patientFirstName,
 }: {
   messages: ChatMessage[];
+  interim?: string;
   onSend: (text: string) => void;
   disabled?: boolean;
   patientFirstName: string;
@@ -41,7 +42,7 @@ export function ConsultationChat({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length]);
+  }, [messages.length, Boolean(interim)]);
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -61,7 +62,7 @@ export function ConsultationChat({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" aria-live="polite">
-        {messages.length === 0 ? (
+        {messages.length === 0 && !interim ? (
           <div className="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-3 text-center">
             <Sparkles className="size-6 text-wine-500" />
             <p className="text-sm font-medium text-foreground">
@@ -87,7 +88,8 @@ export function ConsultationChat({
                   className={cn(
                     "max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
                     m.role === "medico" && "rounded-br-sm bg-wine-600 text-white",
-                    m.role === "paciente" && "rounded-bl-sm bg-muted text-foreground",
+                    (m.role === "paciente" || m.role === "transcripcion") &&
+                      "rounded-bl-sm bg-muted text-foreground",
                     m.role === "asistente" &&
                       "rounded-bl-sm border border-wine-300/60 bg-accent text-accent-foreground",
                   )}
@@ -96,6 +98,16 @@ export function ConsultationChat({
                 </p>
               </li>
             ))}
+            {interim && (
+              <li className="flex flex-col items-start gap-1">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Escuchando…
+                </span>
+                <p className="max-w-[85%] rounded-2xl rounded-bl-sm border border-dashed border-border px-4 py-2.5 text-sm italic leading-relaxed text-muted-foreground">
+                  {interim}
+                </p>
+              </li>
+            )}
           </ol>
         )}
         <div ref={endRef} />

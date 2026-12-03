@@ -13,6 +13,11 @@ process.env.NODE_ENV = "development";
 // Clave dummy: el SDK de Wasp inicializa el email sender (Resend) al importar
 // `wasp/server` y el constructor lanza si la clave está vacía. Ningún test envía emails.
 if (!process.env.RESEND_API_KEY) process.env.RESEND_API_KEY = "re_test_dummy_key";
+// Con `wasp db start` la DATABASE_URL va comentada en .env.server; los tests
+// solo necesitan que exista para validar el env (no se conectan a la BD).
+if (!process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = "postgresql://test:test@localhost:5432/doctoria_test";
+}
 
 export default defineConfig({
   // Los tests importan componentes .tsx; el tsconfig de la app usa

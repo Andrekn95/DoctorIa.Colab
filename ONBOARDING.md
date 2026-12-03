@@ -137,15 +137,40 @@ npm run docker
 
 Wasp **no funciona en Windows nativo**: usa WSL o Linux/macOS. Necesitas Node ≥ 24 y Wasp 0.25.
 
+**Antes de empezar (Windows + WSL):**
+
+- Clona el repo **dentro de WSL** (`~/...`), no en `/mnt/c/...`: desde el disco de Windows todo va muy lento.
+- Abre el proyecto con `code .` desde la terminal de WSL (extensión *WSL* de VS Code). Ejecuta todos los comandos en esa terminal, no en CMD/PowerShell.
+- Docker Desktop → *Settings → Resources → WSL Integration* → activa tu distro → *Apply & Restart*. Comprueba con `docker ps` dentro de WSL (`wasp db start` usa Docker).
+
+**Todos los comandos `wasp` se ejecutan dentro de `app/`** (en la raíz da *"Couldn't find wasp project root"*).
+
 ```bash
 cd app
-cp .env.server.example .env.server   # y completa los valores
+cp .env.server.example .env.server   # funciona tal cual en local; añade OPENROUTER_API_KEY para usar la IA
 cp .env.client.example .env.client
-wasp db start        # Postgres de desarrollo (o apunta DATABASE_URL a uno propio)
+wasp install         # dependencias internas de Wasp + npm install (no basta con npm install)
+wasp db start        # Postgres de desarrollo; deja esta terminal abierta
+```
+
+En otra terminal:
+
+```bash
+cd app
 wasp db migrate-dev
 wasp db seed
-npm run dev          # = wasp start (dentro de WSL/Linux/macOS)
+wasp start           # cliente en http://localhost:3000, servidor en :3001
 ```
+
+**Errores frecuentes:**
+
+| Error | Solución |
+|---|---|
+| `Missing or stale dependencies` | `wasp install` |
+| `You are using custom database already` | Comenta la línea `DATABASE_URL=` en `.env.server`, aunque esté vacía |
+| `Couldn't find wasp project root` | Ejecuta el comando dentro de `app/` |
+| `RESEND_API_KEY is required` (en el seed o al arrancar) | Añade `RESEND_API_KEY=re_local_placeholder` a `.env.server` |
+| `docker` no encontrado en WSL | Activa la integración WSL en Docker Desktop |
 
 Desde una terminal de Windows (CMD/PowerShell) en `app/`, con Wasp instalado en WSL: `npm run dev:win`.
 

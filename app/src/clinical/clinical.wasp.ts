@@ -65,7 +65,13 @@ import {
   deleteClinicalDocument,
 } from "./documents" with { type: "ref" };
 
-import { getActiveConsultation, getConsultationSession } from "./consultation" with { type: "ref" };
+import {
+  analyzeConsultationTranscript,
+  getActiveConsultation,
+  getConsultationSession,
+  getPatientPrescriptions,
+  saveConsultationRecord,
+} from "./consultation" with { type: "ref" };
 import { ClinicalConsultationPage } from "./pages/ClinicalConsultationPage" with { type: "ref" };
 import { ClinicalAdminPage } from "./pages/ClinicalAdminPage" with { type: "ref" };
 import { ClinicalAgendaPage } from "./pages/ClinicalAgendaPage" with { type: "ref" };
@@ -133,10 +139,19 @@ export const clinicalSpec: Spec = [
     entities: ["Cita", "User", "ClinicalNote", "Epicrisis"],
   }),
   query(getConsultationSession, {
-    entities: ["Cita", "User", "SyntheticPatient", "VitalSign"],
+    entities: ["Cita", "User", "SyntheticPatient", "VitalSign", "ClinicalNote"],
   }),
   query(getActiveConsultation, {
     entities: ["Cita", "SyntheticPatient"],
+  }),
+  query(getPatientPrescriptions, {
+    entities: ["Prescription", "User", "MedicoPatientAccess"],
+  }),
+  action(analyzeConsultationTranscript, {
+    entities: ["Cita", "MedicoPatientAccess", "AuditLog"],
+  }),
+  action(saveConsultationRecord, {
+    entities: ["Cita", "ClinicalNote", "Prescription", "MedicoPatientAccess", "AuditLog"],
   }),
   query(listClinicalDocuments, {
     entities: ["ClinicalDocument", "SyntheticPatient", "MedicoPatientAccess"],

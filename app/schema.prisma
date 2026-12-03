@@ -65,6 +65,7 @@ model User {
   patientLinkRequests  PatientLinkRequest[] @relation("UserLinkRequests")
   reviewedLinkRequests PatientLinkRequest[] @relation("RequestReviewer")
   uploadedDocuments    ClinicalDocument[] @relation("DocumentUploader")
+  prescriptions        Prescription[] @relation("PrescriptionAuthor")
 }
 
 enum DocumentType {
@@ -131,6 +132,7 @@ model SyntheticPatient {
   linkRequests       PatientLinkRequest[]
   dependientes       FamiliarDependiente[]
   clinicalDocuments  ClinicalDocument[]
+  prescriptions      Prescription[]
 
   @@index([syntheticId])
   @@index([lastName, firstName])
@@ -225,6 +227,8 @@ model Cita {
   auditLogs AuditLog[]
   vitalSigns VitalSign[]
   preClinicalRecord PreClinicalRecord? @relation("CitaPreClinicalRecord")
+  prescriptions Prescription[]
+  clinicalNotes ClinicalNote[]
 
   @@index([medicoId, scheduledAt])
   @@index([patientId, scheduledAt])
@@ -305,6 +309,10 @@ model ClinicalNote {
   authorId String
   author   User   @relation("NoteAuthor", fields: [authorId], references: [id])
 
+  // Cita en la que se registró la nota (consulta guiada, CONS-01).
+  citaId String?
+  cita   Cita?   @relation(fields: [citaId], references: [id])
+
   confirmedById String?
   confirmedBy   User?  @relation("NoteConfirmer", fields: [confirmedById], references: [id])
   confirmedAt   DateTime?
@@ -339,8 +347,10 @@ model ClinicalNote {
   cie11Uri         String?
 
   auditLogs AuditLog[]
+  prescriptions Prescription[]
 
   @@index([patientId, createdAt])
+  @@index([citaId])
   @@index([authorId])
   @@index([status])
   @@index([parentNoteId])
@@ -482,4 +492,37 @@ model ClinicalDocument {
 
   @@index([patientId, createdAt])
   @@index([tipo])
+}
+
+// Medicamentos recetados en una consulta (CONS-01). Solo se crean tras la
+// confirmación expresa del médico; la IA únicamente los propone.
+model Prescription {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patientId String
+  patient   SyntheticPatient @relation(fields: [patientId], references: [id])
+
+  prescribedById String
+  prescribedBy   User   @relation("PrescriptionAuthor", fields: [prescribedById], references: [id])
+
+  citaId         String?
+  cita           Cita?         @relation(fields: [citaId], references: [id])
+  clinicalNoteId String?
+  clinicalNote   ClinicalNote? @relation(fields: [clinicalNoteId], references: [id])
+
+  medicationName String
+  dose           String?
+  frequency      String?
+  route          String?
+  duration       String?
+  instructions   String?
+
+  aiAssisted Boolean @default(false)
+  isActive   Boolean @default(true)
+
+  @@index([patientId, createdAt])
+  @@index([citaId])
+  @@index([clinicalNoteId])
 }

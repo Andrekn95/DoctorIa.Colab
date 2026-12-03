@@ -24,6 +24,7 @@ import {
   ExternalLink,
   Pencil,
   PhoneMissed,
+  Pill,
   Play,
   Plus,
   Printer,
@@ -46,6 +47,7 @@ import { NewAppointmentModal } from "../components/NewAppointmentModal";
 import { EditAppointmentModal } from "../components/EditAppointmentModal";
 import { PreClinicalRecordPanel } from "../components/PreClinicalRecordPanel";
 import { ClinicalDocumentsPanel } from "../components/ClinicalDocumentViewer";
+import { PrescriptionList } from "../components/PrescriptionList";
 import { EpicrisisPrintView } from "../components/EpicrisisPrintView";
 import { CardHeader, CardTitle } from "../../client/components/ui/card";
 import { Badge } from "../../client/components/ui/badge";
@@ -315,6 +317,20 @@ export function ClinicalPatientDetailPage() {
             epicrises={history?.epicrises ?? []}
             citas={detail?.latestCitas ?? []}
           />
+
+          {user?.isMedico && (
+            <Card className="overflow-hidden border-outline-variant">
+              <CardHeader className="border-b border-outline-variant/50 bg-surface-container/60">
+                <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                  <Pill className="size-4 text-primary" />
+                  Medicamentos
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="max-h-96 overflow-y-auto p-5">
+                <PrescriptionList patientId={patient.id} />
+              </CardContent>
+            </Card>
+          )}
 
           {activeCita ? (
             <PreClinicalRecordPanel
