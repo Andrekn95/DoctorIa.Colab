@@ -14,8 +14,15 @@ vi.mock("../../src/clinical/services/audit", () => ({
   createAuditEntry: vi.fn().mockResolvedValue({ id: "audit-1" }),
 }));
 
-import { getActiveDoctorsForPatient } from "../../src/patient/queries";
-import { requestPatientAppointment } from "../../src/patient/actions";
+import {
+  getActiveDoctorsForPatient,
+  getPatientClinicalHistory,
+} from "../../src/patient/queries";
+import {
+  cancelMyAppointment,
+  requestPatientAppointment,
+  rescheduleMyAppointment,
+} from "../../src/patient/actions";
 
 const pacienteUser = {
   id: "user-paciente-1",
@@ -39,10 +46,10 @@ afterEach(() => {
 });
 
 describe("getActiveDoctorsForPatient query", () => {
-  it("permite a un paciente consultar la lista de médicos activos", async () => {
+  it("permite a un paciente consultar la lista de médicos activos sin exponer email", async () => {
     const mockFindMany = vi.fn().mockResolvedValue([
-      { id: "doc-1", fullName: "Dr. Gregory House", specialty: "Diagnóstico", email: "house@clinic.test" },
-      { id: "doc-2", fullName: "Dra. Allison Cameron", specialty: "Inmunología", email: "cameron@clinic.test" },
+      { id: "doc-1", fullName: "Dr. Gregory House", specialty: "Diagnóstico" },
+      { id: "doc-2", fullName: "Dra. Allison Cameron", specialty: "Inmunología" },
     ]);
 
     const context = {
@@ -57,7 +64,7 @@ describe("getActiveDoctorsForPatient query", () => {
     expect(result[0].fullName).toBe("Dr. Gregory House");
     expect(mockFindMany).toHaveBeenCalledWith({
       where: { isMedico: true, isAdmin: false, isActive: true },
-      select: { id: true, fullName: true, specialty: true, email: true },
+      select: { id: true, fullName: true, specialty: true },
       orderBy: { fullName: "asc" },
     });
   });
@@ -145,14 +152,9 @@ describe("requestPatientAppointment action", () => {
     expect(res.success).toBe(true);
     expect(res.cita.status).toBe("SCHEDULED");
     expect(res.cita.id).toBe("cita-123");
+    expect(res.assignedDoctor).toBe(false);
     expect(context.entities.Cita.create).toHaveBeenCalled();
-    expect(mockAccessCreate).toHaveBeenCalledWith({
-      data: {
-        medicoId,
-        patientId: mockPatient.id,
-        grantedById: pacienteUser.id,
-      },
-    });
+    expect(mockAccessCreate).not.toHaveBeenCalled();
   });
 
   it("rechaza si el usuario no tiene rol de paciente", async () => {
@@ -275,5 +277,173 @@ describe("requestPatientAppointment action", () => {
     ).rejects.toMatchObject({
       statusCode: 409,
     });
+  });
+});
+
+describe("cancelMyAppointment action", () => {
+  const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+  it("permite al paciente cancelar su cita SCHEDULED futura", async () => {
+    const updateMock = vi.fn().mockResolvedValue({ id: "cita-1", status: "CANCELLED" });
+    const context = {
+      user: pacienteUser,
+      entities: {
+        SyntheticPatient: { findFirst: vi.fn().mockResolvedValue({ id: "pat-1" }) },
+        Cita: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: "cita-1",
+            status: "SCHEDULED",
+            scheduledAt: futureDate,
+            medicoId: "doc-1",
+          }),
+          update: updateMock,
+        },
+      },
+    };
+
+    const res = await cancelMyAppointment({ citaId: "cita-1" }, context);
+    expect(res.success).toBe(true);
+    expect(updateMock).toHaveBeenCalledWith({
+      where: { id: "cita-1" },
+      data: { status: "CANCELLED" },
+    });
+  });
+
+  it("rechaza con 404 si la cita no pertenece al paciente", async () => {
+    const context = {
+      user: pacienteUser,
+      entities: {
+        SyntheticPatient: { findFirst: vi.fn().mockResolvedValue({ id: "pat-1" }) },
+        Cita: { findFirst: vi.fn().mockResolvedValue(null) },
+      },
+    };
+
+    await expect(
+      cancelMyAppointment({ citaId: "cita-ajena" }, context)
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("rechaza con 409 si la cita no está en estado SCHEDULED", async () => {
+    const context = {
+      user: pacienteUser,
+      entities: {
+        SyntheticPatient: { findFirst: vi.fn().mockResolvedValue({ id: "pat-1" }) },
+        Cita: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: "cita-1",
+            status: "COMPLETED",
+            scheduledAt: futureDate,
+            medicoId: "doc-1",
+          }),
+        },
+      },
+    };
+
+    await expect(
+      cancelMyAppointment({ citaId: "cita-1" }, context)
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe("rescheduleMyAppointment action", () => {
+  const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const nextDate = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+  it("reprograma una cita SCHEDULED y limpia secretaryId y recordatorios", async () => {
+    const updateMock = vi.fn().mockResolvedValue({
+      id: "cita-1",
+      scheduledAt: nextDate,
+      secretaryId: null,
+    });
+    const context = {
+      user: pacienteUser,
+      entities: {
+        SyntheticPatient: { findFirst: vi.fn().mockResolvedValue({ id: "pat-1" }) },
+        Cita: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: "cita-1",
+            status: "SCHEDULED",
+            scheduledAt: futureDate,
+            durationMinutes: 30,
+            medicoId: "doc-1",
+          }),
+          findMany: vi.fn().mockResolvedValue([]),
+          update: updateMock,
+        },
+      },
+    };
+
+    const res = await rescheduleMyAppointment(
+      { citaId: "cita-1", scheduledAt: nextDate.toISOString() },
+      context
+    );
+    expect(res.success).toBe(true);
+    expect(updateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "cita-1" },
+        data: {
+          scheduledAt: nextDate,
+          secretaryId: null,
+          reminderSentAt: null,
+          reminderStatus: null,
+        },
+      })
+    );
+  });
+
+  it("rechaza con 409 si el nuevo horario choca con otra cita", async () => {
+    const context = {
+      user: pacienteUser,
+      entities: {
+        SyntheticPatient: { findFirst: vi.fn().mockResolvedValue({ id: "pat-1" }) },
+        Cita: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: "cita-1",
+            status: "SCHEDULED",
+            scheduledAt: futureDate,
+            durationMinutes: 30,
+            medicoId: "doc-1",
+          }),
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: "otra-cita",
+              scheduledAt: nextDate,
+              durationMinutes: 30,
+              status: "SCHEDULED",
+            },
+          ]),
+        },
+      },
+    };
+
+    await expect(
+      rescheduleMyAppointment(
+        { citaId: "cita-1", scheduledAt: nextDate.toISOString() },
+        context
+      )
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe("getPatientClinicalHistory query", () => {
+  it("incluye recetas confirmadas del paciente", async () => {
+    const context = {
+      user: pacienteUser,
+      entities: {
+        SyntheticPatient: { findFirst: vi.fn().mockResolvedValue({ id: "pat-1" }) },
+        ClinicalNote: { findMany: vi.fn().mockResolvedValue([]) },
+        Epicrisis: { findMany: vi.fn().mockResolvedValue([]) },
+        Prescription: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: "rx-1", medicationName: "Paracetamol", dose: "500 mg" },
+          ]),
+        },
+      },
+    };
+
+    const res = await getPatientClinicalHistory({}, context);
+    expect(res.linked).toBe(true);
+    expect(res.prescriptions).toHaveLength(1);
+    expect(res.prescriptions[0].medicationName).toBe("Paracetamol");
   });
 });

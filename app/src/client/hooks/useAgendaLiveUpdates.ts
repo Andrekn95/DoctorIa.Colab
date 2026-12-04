@@ -9,9 +9,16 @@ import {
   getAgenda,
   getAvailableSlots,
   getDoctorsAgenda,
+  getPatientAppointments,
 } from "wasp/client/operations";
 
-const AGENDA_QUERIES = [getAgenda, getAvailableSlots, getDoctorsAgenda, getActiveConsultation];
+const AGENDA_QUERIES = [
+  getAgenda,
+  getAvailableSlots,
+  getDoctorsAgenda,
+  getActiveConsultation,
+  getPatientAppointments,
+];
 
 export function useAgendaLiveUpdates(): void {
   const queryClient = useQueryClient();

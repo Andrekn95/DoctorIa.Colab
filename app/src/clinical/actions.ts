@@ -3525,3 +3525,64 @@ export const confirmPatientAppointment: any = async (
     cita: updatedCita,
   };
 };
+
+// ---------------------------------------------------------------------------
+// updateProfile: Actualización de perfil de usuario autenticado
+// Permite actualizar email, fullName y photoUrl
+// ---------------------------------------------------------------------------
+
+const updateProfileInputSchema = z.object({
+  email: z.string().email().optional(),
+  fullName: z.string().min(1).max(120).optional(),
+  photoUrl: z.string().url().optional().nullable(),
+});
+
+type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
+
+export const updateProfile = async (rawArgs: UpdateProfileInput, context: any) => {
+  const user = context.user;
+  if (!user) {
+    throw new HttpError(401, "Debe iniciar sesión");
+  }
+
+  const args = ensureArgsSchemaOrThrowHttpError(updateProfileInputSchema, rawArgs);
+
+  // Validar que el email no esté en uso por otro usuario
+  if (args.email && args.email !== user.email) {
+    const existing = await context.entities.User.findUnique({
+      where: { email: args.email },
+    });
+    if (existing) {
+      throw new HttpError(409, "El correo electrónico ya está en uso");
+    }
+  }
+
+  const updated = await context.entities.User.update({
+    where: { id: user.id },
+    data: {
+      ...(args.email ? { email: args.email } : {}),
+      ...(args.fullName ? { fullName: args.fullName } : {}),
+      ...(args.photoUrl !== undefined ? { photoUrl: args.photoUrl } : {}),
+    },
+  });
+
+  await createAuditEntry({
+    userId: user.id,
+    action: "UPDATE_PROFILE",
+    resourceType: "USER",
+    resourceId: user.id,
+    metadata: {
+      updatedFields: Object.keys(args).join(", "),
+    },
+  });
+
+  return {
+    success: true,
+    user: {
+      id: updated.id,
+      email: updated.email,
+      fullName: updated.fullName,
+      photoUrl: updated.photoUrl,
+    },
+  };
+};

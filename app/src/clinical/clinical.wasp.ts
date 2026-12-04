@@ -37,6 +37,7 @@ import {
   directVerifyUserEmail,
   manageCitaByMedico,
   confirmPatientAppointment,
+  updateProfile,
 } from "./actions" with { type: "ref" };
 import {
   adminGetPatients,
@@ -325,6 +326,9 @@ export const clinicalSpec: Spec = [
   }),
   action(deleteClinicalDocument, {
     entities: ["ClinicalDocument", "SyntheticPatient", "MedicoPatientAccess", "AuditLog"],
+  }),
+  action(updateProfile, {
+    entities: ["User", "AuditLog"],
   }),
 
   // Rutas / páginas clínicas
