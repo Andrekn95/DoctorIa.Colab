@@ -18,13 +18,14 @@ export type ProposedMedication = {
   route: string | null;
   duration: string | null;
   instructions: string | null;
-}
+};
 
 export type ConsultationExtraction = {
   sections: NoteSections;
   medications: ProposedMedication[];
   unclassifiedContent: string | null;
-}
+  alertasFidelidad?: string[]; // Nueva propiedad para alertas de fidelidad (opcional)
+};
 
 function cleanText(val: unknown): string | null {
   if (val === null || val === undefined) return null;
@@ -56,12 +57,13 @@ export const consultationResponseSchema = z.object({
   }),
   medications: z.array(z.unknown()).optional().default([]),
   unclassifiedContent: flexibleText.optional(),
+  alertas_fidelidad: z.array(z.string()).optional().default([]),
 });
 
 export function normalizeForMatch(text: string): string {
   return text
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
@@ -104,6 +106,7 @@ export function toConsultationExtraction(
   const sections: NoteSections = { ...parsed.sections };
   const unclassifiedContent = parsed.unclassifiedContent ?? null;
   const medications = keepLiteralMedications(parsed.medications, transcript);
+  const alertasFidelidad = parsed.alertas_fidelidad ?? [];
 
   // RNF-004: si la IA no clasificó nada, la transcripción íntegra va a la nota.
   const nothingClassified =
@@ -112,7 +115,7 @@ export function toConsultationExtraction(
     medications.length === 0;
   if (nothingClassified) sections.notaClinica = transcript;
 
-  return { sections, medications, unclassifiedContent };
+  return { sections, medications, unclassifiedContent, alertasFidelidad };
 }
 
 export function buildConsultationPrompt(transcript: string): string {
@@ -130,15 +133,17 @@ Devuelve EXACTAMENTE este objeto JSON (sin texto adicional):
   "medications": [
     { "medicationName": "", "dose": "", "frequency": "", "route": "", "duration": "", "instructions": "" }
   ],
-  "unclassifiedContent": null
+  "unclassifiedContent": null,
+  "alertas_fidelidad": []
 }
 Reglas estrictas:
 1. No inventes información clínica, diagnósticos, medicamentos, dosis ni tratamientos: todo debe provenir de la transcripción.
 2. "motivoConsulta": por qué viene el paciente. "notaClinica": enfermedad actual y síntomas relatados. "examenFisico": hallazgos de la exploración. "valoracionClinica": impresión diagnóstica del médico. "planIndicaciones": tratamiento, exámenes, recomendaciones y controles.
 3. "medicationName": el nombre del medicamento tal como se dijo en la transcripción. Deja "" en dose, frequency, route, duration o instructions si no se mencionan.
 4. Si no se menciona ningún medicamento, "medications" es [].
-5. Si una sección no tiene información, pon "".
+5. Si una sección no tiene información, pon exactamente: "No mencionado en la consulta".
 6. Ignora saludos y conversación sin contenido clínico. Lo clínico que no encaje en ninguna sección va en "unclassifiedContent".
+7. "alertas_fidelidad": lista de ambiguedades o datos que pueden requerir revisión (ej: "dolor de cabeza" sin localización, "mejoró" sin contexto temporal). Usa [] si no hay alertas.
 
 Transcripción:
 """

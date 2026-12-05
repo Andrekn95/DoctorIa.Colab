@@ -281,11 +281,18 @@ type HistoryNote = {
   noteType: string;
   originalText: string;
   motivoConsulta: string | null;
+  notaClinica: string | null;
+  examenFisico: string | null;
   valoracionClinica: string | null;
+  planIndicaciones: string | null;
+  sectionsNotApplicable: Record<string, string> | null;
   addendumReason: string | null;
   createdAt: Date;
   author: PersonSummary;
   confirmedBy: PersonSummary | null;
+  cie11Code: string | null;
+  cie11Description: string | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
   childNotes: {
     id: string;
     status: string;
@@ -309,6 +316,9 @@ type HistoryEpicrisis = {
   createdAt: Date;
   author: PersonSummary;
   confirmedBy: PersonSummary | null;
+  cie11Code: string | null;
+  cie11Description: string | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
 };
 
 type GetPatientHistoryOutput = {
@@ -348,6 +358,9 @@ export const getPatientHistory: GetPatientHistory<
       include: {
         author: { select: authorSelect },
         confirmedBy: { select: authorSelect },
+        cie11Code: true,
+        cie11Description: true,
+        alertasFidelidad: true,
         childNotes: {
           orderBy: { createdAt: "asc" },
           include: {
@@ -369,6 +382,9 @@ export const getPatientHistory: GetPatientHistory<
         responsibleProfessional: true,
         dateTime: true,
         createdAt: true,
+        cie11Code: true,
+        cie11Description: true,
+        alertasFidelidad: true,
         author: { select: authorSelect },
         confirmedBy: { select: authorSelect },
       },
@@ -470,6 +486,7 @@ type ClinicalNoteDetail = {
   valoracionClinica: string | null;
   planIndicaciones: string | null;
   sectionsNotApplicable: Record<string, string> | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
   aiAssisted: boolean;
   unclassifiedContent: string | null;
   cie11Code: string | null;
@@ -515,6 +532,7 @@ export const getClinicalNote: GetClinicalNote<
       confirmedBy: { select: { fullName: true, username: true, email: true } },
       parentNote: true,
       childNotes: { orderBy: { createdAt: "asc" } },
+      alertasFidelidad: true,
       patient: {
         select: {
           id: true,
@@ -557,6 +575,7 @@ type EpicrisisDetail = {
   cie11Code: string | null;
   cie11Description: string | null;
   cie11Uri: string | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
   addendumReason: string | null;
   patientIdentification: string;
   reasonForAdmission: string | null;
@@ -572,8 +591,8 @@ type EpicrisisDetail = {
   createdAt: Date;
   author: PersonSummary;
   confirmedBy: PersonSummary | null;
-  parentEpicrisis: HistoryNote | null;
-  childEpicrises: HistoryNote[];
+  parentEpicrisis: EpicrisisDetail | null;
+  childEpicrises: EpicrisisDetail[];
   patient: {
     id: string;
     syntheticId: string;
@@ -600,6 +619,7 @@ export const getEpicrisis: GetEpicrisis<
       confirmedBy: { select: { fullName: true, username: true, email: true } },
       parentEpicrisis: true,
       childEpicrises: { orderBy: { createdAt: "asc" } },
+      alertasFidelidad: true,
       patient: {
         select: {
           id: true,

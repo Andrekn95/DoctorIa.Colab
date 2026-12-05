@@ -5,6 +5,7 @@ import { REQUIRED_SECTIONS, SECTION_LABELS, type SectionKey } from "../services/
 export interface SectionDraft {
   sections: Partial<Record<SectionKey, string>>;
   sectionsNotApplicable: Record<string, string>;
+  alertasFidelidad?: string[]; // Alertas de fidelidad detectadas por la IA (opcional)
 }
 
 interface SectionEditorProps {

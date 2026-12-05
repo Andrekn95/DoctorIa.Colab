@@ -153,6 +153,7 @@ function ConsultationScreen({ session }: { session: ConsultationSession }) {
         },
         medications: [],
         unclassifiedContent: null,
+        alertasFidelidad: [],
       },
     });
 

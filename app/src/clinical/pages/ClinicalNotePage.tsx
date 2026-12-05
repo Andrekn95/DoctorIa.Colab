@@ -105,6 +105,7 @@ function ClinicalNotePageContent() {
       planIndicaciones: "",
     },
     sectionsNotApplicable: {},
+    alertasFidelidad: [],
   });
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saving, setSaving] = useState(false);
@@ -232,6 +233,7 @@ function ClinicalNotePageContent() {
           planIndicaciones: note.planIndicaciones ?? "",
         },
         sectionsNotApplicable: note.sectionsNotApplicable ?? {},
+        alertasFidelidad: note.alertasFidelidad ?? [],
       });
     }
   }, [note?.id]);

@@ -39,6 +39,7 @@ export interface AIStructuringOutput {
     planIndicaciones: string | null;
   };
   unclassifiedContent: string | null;
+  alertasFidelidad?: string[]; // Nueva propiedad para alertas de fidelidad (opcional)
   originalTextPreserved: boolean; // DEBE ser siempre true (RNF-004)
   confidence: number; // 0-1
 }
@@ -54,11 +55,13 @@ export interface AIEpicrisisOutput {
     followUpInstructions: string | null;
   };
   unclassifiedContent: string | null;
+  alertasFidelidad?: string[]; // Nueva propiedad para alertas de fidelidad (opcional)
 }
 
 export interface AIAddendumOutput {
   sections: AIStructuringOutput["sections"];
   unclassifiedContent: string | null;
+  alertasFidelidad?: string[]; // Nueva propiedad para alertas de fidelidad (opcional)
 }
 
 // Interfaz unificada del servicio de IA (Fase 2). Los métodos delegan en las
@@ -99,6 +102,7 @@ const noteSectionsSchema = z.object({
 const structuredNoteResponseSchema = z.object({
   sections: noteSectionsSchema,
   unclassifiedContent: flexibleText.optional(),
+  alertas_fidelidad: z.array(z.string()).optional().default([]),
   confidence: z.number().min(0).max(1).optional(),
 });
 
@@ -110,11 +114,13 @@ const epicrisisElementsSchema = z.object({
   validatedDiagnoses: flexibleText,
   conditionAtDischarge: flexibleText,
   followUpInstructions: flexibleText,
+  alertas_fidelidad: z.array(z.string()).optional().default([]),
 });
 
 const epicrisisResponseSchema = z.object({
   elements: epicrisisElementsSchema,
   unclassifiedContent: flexibleText.optional(),
+  alertas_fidelidad: z.array(z.string()).optional().default([]),
 });
 
 // Error controlado cuando la IA no devuelve la estructura esperada.
@@ -159,7 +165,8 @@ export type AITask = "NOTES" | "VOICE";
 
 const NOTES_SYSTEM_PROMPT =
   "Eres un asistente clínico de alta precisión que estructura registros médicos en JSON. " +
-  "Nunca inventes información clínica. Responde SOLO con un objeto JSON válido, sin texto adicional.";
+  "Nunca inventes información clínica. Responde SOLO con un objeto JSON válido, sin texto adicional. " +
+  "Si una sección no tiene información, pon exactamente: 'No mencionado en la consulta'.";
 
 const VOICE_SYSTEM_PROMPT =
   "Interpretas órdenes de voz de un médico dentro de una aplicación clínica. " +
@@ -218,7 +225,6 @@ const FALLBACK_MODELS = [
   "openrouter/free",
   "google/gemini-2.0-flash-exp:free",
   "qwen/qwen-2.5-72b-instruct:free",
-  "mistralai/mistral-small-24b-instruct-2501:free",
 ];
 
 async function callOpenRouterOnce(
@@ -261,6 +267,7 @@ async function callOpenRouterOnce(
     if (!response.ok) {
       const errText = await response.text().catch(() => "");
       const retryable =
+        response.status === 401 || // API key sin acceso al modelo → probar siguiente
         response.status === 429 ||
         response.status >= 500 ||
         response.status === 404; // 404 permite probar el siguiente modelo fallback
@@ -464,15 +471,17 @@ Devuelve EXACTAMENTE este objeto JSON (sin texto adicional):
     "planIndicaciones": ""
   },
   "unclassifiedContent": null,
+  "alertas_fidelidad": [],
   "originalTextPreserved": true,
   "confidence": 0.9
 }
 Reglas estrictas:
 1. No inventes información clínica, diagnósticos ni prescripciones. Todo debe provenir del texto original.
-2. Si para una sección no existe información en el texto original, pon obligatoriamente "" (cadena vacía).
+2. Si para una sección no existe información en el texto original, pon exactamente: "No mencionado en la consulta".
 3. Conserva intacta toda la información clínica del texto original (RNF-004).
 4. "originalTextPreserved" debe ser true.
 5. "confidence" es un número de 0.0 a 1.0.
+6. "alertas_fidelidad": lista de ambiguedades o datos que pueden requerir revisión (ej: "dolor de cabeza" sin localización, "mejoró" sin contexto temporal). Usa [] si no hay alertas.
 
 Texto libre clínico a estructurar:
 "${input.text}"`;
@@ -494,6 +503,7 @@ Texto libre clínico a estructurar:
   return {
     sections,
     unclassifiedContent: parsed.unclassifiedContent ?? null,
+    alertasFidelidad: parsed.alertas_fidelidad ?? [],
     originalTextPreserved: true,
     confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.8,
   };
@@ -519,7 +529,8 @@ Devuelve EXACTAMENTE este objeto JSON (sin texto adicional):
     "conditionAtDischarge": "",
     "followUpInstructions": ""
   },
-  "unclassifiedContent": null
+  "unclassifiedContent": null,
+  "alertas_fidelidad": []
 }
 Reglas estrictas:
 1. No inventes datos. Si no hay información suficiente para una sección, pon "" (cadena vacía).
@@ -534,6 +545,7 @@ ${notesSummary}`;
   return {
     elements: parsed.elements,
     unclassifiedContent: parsed.unclassifiedContent ?? null,
+    alertasFidelidad: parsed.alertas_fidelidad ?? [],
   };
 }
 
@@ -557,12 +569,14 @@ Devuelve EXACTAMENTE este objeto JSON (sin texto adicional):
     "valoracionClinica": "",
     "planIndicaciones": ""
   },
-  "unclassifiedContent": null
+  "unclassifiedContent": null,
+  "alertas_fidelidad": []
 }
 Reglas estrictas:
 1. Refleja SOLO los puntos que la instrucción pide corregir o ampliar; deja como "" las secciones que no aplican.
 2. No inventes información clínica, diagnósticos ni prescripciones.
 3. El texto de la adenda debe ser coherente con el documento original.
+4. Si una sección no tiene información, pon exactamente: "No mencionado en la consulta".
 
 Documento original (confirmado):
 """
@@ -578,6 +592,7 @@ Instrucción del profesional:
   return {
     sections: parsed.sections,
     unclassifiedContent: parsed.unclassifiedContent ?? null,
+    alertasFidelidad: parsed.alertas_fidelidad ?? [],
   };
 }
 

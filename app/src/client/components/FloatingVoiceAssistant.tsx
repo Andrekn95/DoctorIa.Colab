@@ -45,6 +45,8 @@ export function FloatingVoiceAssistant() {
   const [panel, setPanel] = useState<PanelState>(null);
   const [summary, setSummary] = useState<VoiceAssistantResponse | null>(null);
   const [pendingDraft, setPendingDraft] = useState<AppointmentDraft | null>(null);
+  const [showConsent, setShowConsent] = useState(false); // Art. 12 LOPDP: checkbox de información
+  const [isConsentGiven, setIsConsentGiven] = useState(false); // Art. 12 LOPDP: confirmación explícita
   const recRef = useRef<SpeechSession | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -430,8 +432,21 @@ export function FloatingVoiceAssistant() {
         aria-label={
           listening ? "Detener escucha del asistente de voz" : "Activar asistente de voz"
         }
-        onClick={toggleListening}
-        onPointerDown={(e) => e.stopPropagation()}
+        disabled={showConsent && !isConsentGiven}
+        onClick={async (e) => {
+          e.stopPropagation();
+          if (!listening) {
+            setShowConsent(true);
+          } else {
+            stopListening();
+          }
+        }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          if (!listening) {
+            // No dejar que el popup de consentimiento se abra si no hay soporte
+          }
+        }}
         onMouseDown={(e) => e.preventDefault()}
         className="group relative size-14 rounded-full border-0 bg-transparent p-0 shadow-none hover:bg-transparent active:scale-100"
       >
@@ -486,6 +501,54 @@ export function FloatingVoiceAssistant() {
           )}
         </span>
       </Button>
+
+      {/* Popup de consentimiento Art. 12 LOPDP */}
+      {showConsent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-xl border border-border bg-background p-6 shadow-xl">
+            <h3 className="text-lg font-semibold text-foreground">
+              Información sobre protección de datos
+            </h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Esta consulta utiliza IA como apoyo documental. El audio NO se almacena ni se comparte. 
+              Solo el texto estructurado queda en tu historia clínica, cifrado y bajo tu control.
+            </p>
+            <div className="mt-4 flex items-center gap-3">
+              <input
+                type="checkbox"
+                id="consent-checkbox"
+                checked={isConsentGiven}
+                onChange={(e) => setIsConsentGiven(e.target.checked)}
+                className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              />
+              <label htmlFor="consent-checkbox" className="text-sm font-medium text-foreground">
+                He sido informado/a sobre el uso de IA y el tratamiento de mis datos
+              </label>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowConsent(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                size="sm"
+                onClick={async () => {
+                  if (isConsentGiven) {
+                    setShowConsent(false);
+                    toggleListening();
+                  }
+                }}
+                disabled={!isConsentGiven}
+              >
+                Comenzar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

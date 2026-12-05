@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ShieldCheck, ExternalLink } from "lucide-react";
 import {
   Dialog,
@@ -7,6 +7,8 @@ import {
   DialogTitle,
 } from "../../client/components/ui/dialog";
 import { Button } from "../../client/components/ui/button";
+import { Checkbox } from "../../client/components/ui/checkbox";
+import { toast } from "../../client/hooks/use-toast";
 
 export interface PrivacyNoticeModalProps {
   open: boolean;
@@ -26,10 +28,15 @@ export function PrivacyNoticeModal({
   onClose,
 }: PrivacyNoticeModalProps) {
   const acceptBtnRef = useRef<HTMLButtonElement>(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedDataTreatment, setAcceptedDataTreatment] = useState(false);
+  const canContinue = acceptedTerms && acceptedDataTreatment;
 
-  // Focus en botón principal al abrir
+  // Reset del consentimiento cada vez que se abre el aviso.
   useEffect(() => {
     if (open) {
+      setAcceptedTerms(false);
+      setAcceptedDataTreatment(false);
       const id = setTimeout(() => acceptBtnRef.current?.focus(), 80);
       return () => clearTimeout(id);
     }
@@ -52,6 +59,7 @@ export function PrivacyNoticeModal({
     >
       <DialogContent
         className="max-w-lg w-full border-outline-variant bg-surface"
+        hideClose={mandatory}
         // Suprimir cierre por Escape cuando mandatory
         onEscapeKeyDown={(e) => {
           if (mandatory) e.preventDefault();
@@ -198,7 +206,7 @@ export function PrivacyNoticeModal({
               href={policyHref}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={onDismiss}
+              onClick={mandatory ? undefined : onDismiss}
               className="text-primary underline underline-offset-2"
             >
               Política de Protección de Datos Personales
@@ -207,13 +215,73 @@ export function PrivacyNoticeModal({
           </p>
         </div>
 
+        {/* Consentimiento obligatorio: ambos checkboxes requeridos */}
+        <div className="space-y-3 rounded-lg border border-outline-variant bg-background px-4 py-3">
+          <div className="flex items-start gap-2.5">
+            <Checkbox
+              id="consent-terms"
+              checked={acceptedTerms}
+              onCheckedChange={(value) => setAcceptedTerms(value === true)}
+              className="mt-0.5"
+            />
+            <label
+              htmlFor="consent-terms"
+              className="text-xs leading-relaxed text-foreground cursor-pointer select-none"
+            >
+              He leído y acepto los{" "}
+              <a
+                href="/terminos"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2"
+              >
+                Términos y Condiciones
+              </a>{" "}
+              y la{" "}
+              <a
+                href={policyHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2"
+              >
+                Política de Privacidad
+              </a>{" "}
+              de DoctorIA.
+            </label>
+          </div>
+
+          <div className="flex items-start gap-2.5">
+            <Checkbox
+              id="consent-data"
+              checked={acceptedDataTreatment}
+              onCheckedChange={(value) => setAcceptedDataTreatment(value === true)}
+              className="mt-0.5"
+            />
+            <label
+              htmlFor="consent-data"
+              className="text-xs leading-relaxed text-foreground cursor-pointer select-none"
+            >
+              Acepto el tratamiento de mis datos personales conforme a lo
+              indicado.{" "}
+              <a
+                href={policyHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2"
+              >
+                Consentimiento para el tratamiento de datos personales
+              </a>
+            </label>
+          </div>
+        </div>
+
         {/* Acciones */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
           <a
             href={policyHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={onDismiss}
+            onClick={mandatory ? undefined : onDismiss}
             className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
           >
             <ExternalLink className="size-3" />
@@ -222,9 +290,16 @@ export function PrivacyNoticeModal({
           <Button
             ref={acceptBtnRef}
             onClick={() => {
+              if (!canContinue) return;
+              toast({
+                title: "Consentimiento registrado",
+                description:
+                  "Acepto los Términos y Condiciones y la Política de Privacidad de DoctorIA. Acepto el tratamiento de sus datos personales conforme a lo indicado (Consentimiento para el tratamiento de datos personales).",
+              });
               onAccept();
               onDismiss?.();
             }}
+            disabled={!canContinue}
             className="w-full sm:w-auto text-sm"
           >
             Acepto

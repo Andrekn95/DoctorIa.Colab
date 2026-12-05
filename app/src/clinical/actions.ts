@@ -155,6 +155,7 @@ const updateClinicalNoteDraftInputSchema = z.object({
   valoracionClinica: z.string().optional(),
   planIndicaciones: z.string().optional(),
   sectionsNotApplicable: z.record(z.string(), z.string()).optional(),
+  alertasFidelidad: z.array(z.string()).optional(),
 });
 
 type UpdateClinicalNoteDraftInput = z.infer<
@@ -203,6 +204,7 @@ export const updateClinicalNoteDraft: UpdateClinicalNoteDraft<
       valoracionClinica: args.valoracionClinica ?? undefined,
       planIndicaciones: args.planIndicaciones ?? undefined,
       sectionsNotApplicable: args.sectionsNotApplicable ?? undefined,
+      alertasFidelidad: args.alertasFidelidad ?? undefined,
       status: newStatus,
     },
   });
