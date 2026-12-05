@@ -40,6 +40,7 @@ import type {
   RecordEpicrisisExport,
   CreateVitalSignAction,
   CreatePreClinicalRecord,
+  UpdateProfile,
 } from "wasp/server/operations";
 import * as z from "zod";
 import type { CitaStatus, PreClinicalRecord } from "@prisma/client";
@@ -249,6 +250,7 @@ type RequestAIStructuringConflict = {
     valoracionClinica: string | null;
     planIndicaciones: string | null;
     unclassifiedContent: string | null;
+    alertasFidelidad: string[];
   };
 };
 
@@ -338,6 +340,7 @@ export const requestAIStructuring: RequestAIStructuring<
           valoracionClinica: result.sections.valoracionClinica ?? undefined,
           planIndicaciones: result.sections.planIndicaciones ?? undefined,
           unclassifiedContent: result.unclassifiedContent ?? undefined,
+          alertasFidelidad: result.alertasFidelidad ?? [],
         },
       });
     } catch (err: any) {
@@ -364,6 +367,7 @@ export const requestAIStructuring: RequestAIStructuring<
             valoracionClinica: result.sections.valoracionClinica ?? null,
             planIndicaciones: result.sections.planIndicaciones ?? null,
             unclassifiedContent: result.unclassifiedContent ?? null,
+            alertasFidelidad: result.alertasFidelidad ?? [],
           },
         };
       }
@@ -600,6 +604,7 @@ export const generateAddendumDraftAction: GenerateAddendumDraftAction<
       valoracionClinica: result.sections.valoracionClinica ?? undefined,
       planIndicaciones: result.sections.planIndicaciones ?? undefined,
       unclassifiedContent: result.unclassifiedContent ?? undefined,
+      alertasFidelidad: result.alertasFidelidad ?? [],
     },
   });
 
@@ -688,6 +693,7 @@ export const generateEpicrisisDraft: GenerateEpicrisisDraft<
       validatedDiagnoses: result.elements.validatedDiagnoses ?? undefined,
       conditionAtDischarge: result.elements.conditionAtDischarge ?? undefined,
       followUpInstructions: result.elements.followUpInstructions ?? undefined,
+      alertasFidelidad: result.alertasFidelidad ?? [],
       responsibleProfessional:
         user.fullName ?? user.username ?? user.email ?? "",
       dateTime: new Date(),
@@ -3529,62 +3535,46 @@ export const confirmPatientAppointment: any = async (
 };
 
 // ---------------------------------------------------------------------------
-// updateProfile: Actualización de perfil de usuario autenticado
-// Permite actualizar email, fullName y photoUrl
+// updateProfile: el usuario autenticado actualiza su nombre visible.
+// El email no se edita aquí: es la identidad de login (AuthIdentity) y
+// cambiarlo exige reverificación.
 // ---------------------------------------------------------------------------
 
 const updateProfileInputSchema = z.object({
-  email: z.string().email().optional(),
-  fullName: z.string().min(1).max(120).optional(),
-  photoUrl: z.string().url().optional().nullable(),
+  fullName: z.string().trim().min(1, "El nombre es obligatorio").max(120),
 });
 
 type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 
-export const updateProfile = async (rawArgs: UpdateProfileInput, context: any) => {
-  const user = context.user;
-  if (!user) {
+export const updateProfile: UpdateProfile<
+  UpdateProfileInput,
+  { id: string; fullName: string | null }
+> = async (rawArgs, context) => {
+  if (!context.user) {
     throw new HttpError(401, "Debe iniciar sesión");
   }
-
-  const args = ensureArgsSchemaOrThrowHttpError(updateProfileInputSchema, rawArgs);
-
-  // Validar que el email no esté en uso por otro usuario
-  if (args.email && args.email !== user.email) {
-    const existing = await context.entities.User.findUnique({
-      where: { email: args.email },
-    });
-    if (existing) {
-      throw new HttpError(409, "El correo electrónico ya está en uso");
-    }
+  if (context.user.isActive === false) {
+    throw new HttpError(403, "Usuario inactivo");
   }
 
+  const { fullName } = ensureArgsSchemaOrThrowHttpError(
+    updateProfileInputSchema,
+    rawArgs,
+  );
+
   const updated = await context.entities.User.update({
-    where: { id: user.id },
-    data: {
-      ...(args.email ? { email: args.email } : {}),
-      ...(args.fullName ? { fullName: args.fullName } : {}),
-      ...(args.photoUrl !== undefined ? { photoUrl: args.photoUrl } : {}),
-    },
+    where: { id: context.user.id },
+    data: { fullName },
+    select: { id: true, fullName: true },
   });
 
   await createAuditEntry({
-    userId: user.id,
+    userId: context.user.id,
     action: "UPDATE_PROFILE",
     resourceType: "USER",
-    resourceId: user.id,
-    metadata: {
-      updatedFields: Object.keys(args).join(", "),
-    },
+    resourceId: context.user.id,
+    metadata: { updatedFields: "fullName" },
   });
 
-  return {
-    success: true,
-    user: {
-      id: updated.id,
-      email: updated.email,
-      fullName: updated.fullName,
-      photoUrl: updated.photoUrl,
-    },
-  };
+  return updated;
 };

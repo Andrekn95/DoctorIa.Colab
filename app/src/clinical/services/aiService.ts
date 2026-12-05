@@ -11,6 +11,8 @@
 //   AIInvalidResponseError (code: "AI_INVALID_RESPONSE_ERROR").
 
 import { env } from "wasp/server";
+import { isEmptyPlaceholder } from "./aiText";
+import { toAlertList } from "./fidelityAlerts";
 import { z } from "zod";
 import {
   validateAIVoiceCommand,
@@ -80,7 +82,7 @@ export interface AIService {
 function cleanResponseString(val: unknown): string | null {
   if (val === null || val === undefined) return null;
   const s = String(val).trim();
-  if (s === "" || s.toLowerCase() === "null" || s.toLowerCase() === "n/a") return null;
+  if (isEmptyPlaceholder(s)) return null;
   return s;
 }
 
@@ -102,7 +104,7 @@ const noteSectionsSchema = z.object({
 const structuredNoteResponseSchema = z.object({
   sections: noteSectionsSchema,
   unclassifiedContent: flexibleText.optional(),
-  alertas_fidelidad: z.array(z.string()).optional().default([]),
+  alertas_fidelidad: z.unknown().optional().transform(toAlertList),
   confidence: z.number().min(0).max(1).optional(),
 });
 
@@ -114,13 +116,12 @@ const epicrisisElementsSchema = z.object({
   validatedDiagnoses: flexibleText,
   conditionAtDischarge: flexibleText,
   followUpInstructions: flexibleText,
-  alertas_fidelidad: z.array(z.string()).optional().default([]),
 });
 
 const epicrisisResponseSchema = z.object({
   elements: epicrisisElementsSchema,
   unclassifiedContent: flexibleText.optional(),
-  alertas_fidelidad: z.array(z.string()).optional().default([]),
+  alertas_fidelidad: z.unknown().optional().transform(toAlertList),
 });
 
 // Error controlado cuando la IA no devuelve la estructura esperada.
@@ -165,8 +166,7 @@ export type AITask = "NOTES" | "VOICE";
 
 const NOTES_SYSTEM_PROMPT =
   "Eres un asistente clínico de alta precisión que estructura registros médicos en JSON. " +
-  "Nunca inventes información clínica. Responde SOLO con un objeto JSON válido, sin texto adicional. " +
-  "Si una sección no tiene información, pon exactamente: 'No mencionado en la consulta'.";
+  "Nunca inventes información clínica. Responde SOLO con un objeto JSON válido, sin texto adicional.";
 
 const VOICE_SYSTEM_PROMPT =
   "Interpretas órdenes de voz de un médico dentro de una aplicación clínica. " +
@@ -477,7 +477,7 @@ Devuelve EXACTAMENTE este objeto JSON (sin texto adicional):
 }
 Reglas estrictas:
 1. No inventes información clínica, diagnósticos ni prescripciones. Todo debe provenir del texto original.
-2. Si para una sección no existe información en el texto original, pon exactamente: "No mencionado en la consulta".
+2. Si para una sección no existe información en el texto original, pon obligatoriamente "" (cadena vacía).
 3. Conserva intacta toda la información clínica del texto original (RNF-004).
 4. "originalTextPreserved" debe ser true.
 5. "confidence" es un número de 0.0 a 1.0.
@@ -535,6 +535,7 @@ Devuelve EXACTAMENTE este objeto JSON (sin texto adicional):
 Reglas estrictas:
 1. No inventes datos. Si no hay información suficiente para una sección, pon "" (cadena vacía).
 2. Toda la información debe ser fiel al historial provisto.
+3. "alertas_fidelidad": lista de ambiguedades o datos que pueden requerir revisión. Usa [] si no hay alertas.
 
 Historial de notas del paciente:
 ${notesSummary}`;
@@ -576,7 +577,7 @@ Reglas estrictas:
 1. Refleja SOLO los puntos que la instrucción pide corregir o ampliar; deja como "" las secciones que no aplican.
 2. No inventes información clínica, diagnósticos ni prescripciones.
 3. El texto de la adenda debe ser coherente con el documento original.
-4. Si una sección no tiene información, pon exactamente: "No mencionado en la consulta".
+4. "alertas_fidelidad": lista de ambiguedades o datos que pueden requerir revisión. Usa [] si no hay alertas.
 
 Documento original (confirmado):
 """

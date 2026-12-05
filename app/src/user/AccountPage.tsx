@@ -10,28 +10,18 @@ import { Button } from "../client/components/ui/button";
 import { Input } from "../client/components/ui/input";
 import { Separator } from "../client/components/ui/separator";
 import { Edit3, Save, X, Loader2 } from "lucide-react";
+import { updateProfile } from "wasp/client/operations";
 import { toast } from "../client/hooks/use-toast";
 
 export function AccountPage({ user }: { user: User }) {
   const [isEditing, setIsEditing] = useState(false);
-  const [email, setEmail] = useState(user.email || "");
   const [fullName, setFullName] = useState(user.fullName || "");
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await fetch("/api/updateProfile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, fullName }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Error al actualizar perfil");
-      }
-      await res.json();
-      
+      await updateProfile({ fullName: fullName.trim() });
       toast({
         title: "Perfil actualizado",
         description: "Los cambios se han guardado correctamente.",
@@ -51,7 +41,6 @@ export function AccountPage({ user }: { user: User }) {
   };
 
   const handleCancel = () => {
-    setEmail(user.email || "");
     setFullName(user.fullName || "");
     setIsEditing(false);
   };
@@ -71,6 +60,18 @@ export function AccountPage({ user }: { user: User }) {
                 <div className="text-muted-foreground text-sm font-medium">
                   Correo electrónico
                 </div>
+              </div>
+              <div className="mt-1 text-sm sm:col-span-2 sm:mt-0">
+                {user.email}
+              </div>
+            </div>
+            <Separator />
+
+            <div className="px-6 py-4">
+              <div className="flex items-center justify-between">
+                <div className="text-muted-foreground text-sm font-medium">
+                  Nombre completo
+                </div>
                 {!isEditing && (
                   <Button
                     variant="ghost"
@@ -82,28 +83,6 @@ export function AccountPage({ user }: { user: User }) {
                     Editar
                   </Button>
                 )}
-              </div>
-              <div className="mt-1 text-sm sm:col-span-2 sm:mt-0">
-                {isEditing ? (
-                  <Input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={saving}
-                    className="w-full sm:w-60"
-                  />
-                ) : (
-                  user.email
-                )}
-              </div>
-            </div>
-            <Separator />
-            
-            <div className="px-6 py-4">
-              <div className="flex items-center justify-between">
-                <div className="text-muted-foreground text-sm font-medium">
-                  Nombre completo
-                </div>
               </div>
               <div className="mt-1 text-sm sm:col-span-2 sm:mt-0">
                 {isEditing ? (
@@ -141,7 +120,7 @@ export function AccountPage({ user }: { user: User }) {
                     variant="default"
                     size="sm"
                     onClick={handleSave}
-                    disabled={saving || !email.trim() || !fullName.trim()}
+                    disabled={saving || !fullName.trim()}
                     className="gap-1.5"
                   >
                     {saving ? (

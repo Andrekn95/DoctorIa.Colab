@@ -35,6 +35,7 @@ import {
 import { assertMedicoPatientAccess } from "./services/patientAccess";
 import { createAuditEntry } from "./services/audit";
 import { getAiProgress } from "./services/aiQueue";
+import { toAlertList } from "./services/fidelityAlerts";
 import {
   buildVoiceSummary,
   buildVoiceError,
@@ -358,9 +359,6 @@ export const getPatientHistory: GetPatientHistory<
       include: {
         author: { select: authorSelect },
         confirmedBy: { select: authorSelect },
-        cie11Code: true,
-        cie11Description: true,
-        alertasFidelidad: true,
         childNotes: {
           orderBy: { createdAt: "asc" },
           include: {
@@ -392,8 +390,14 @@ export const getPatientHistory: GetPatientHistory<
   ]);
 
   return {
-    notes: notes as HistoryNote[],
-    epicrises: epicrises as HistoryEpicrisis[],
+    notes: notes.map((n) => ({
+      ...n,
+      alertasFidelidad: toAlertList(n.alertasFidelidad),
+    })) as HistoryNote[],
+    epicrises: epicrises.map((e) => ({
+      ...e,
+      alertasFidelidad: toAlertList(e.alertasFidelidad),
+    })) as HistoryEpicrisis[],
   };
 };
 
@@ -532,7 +536,6 @@ export const getClinicalNote: GetClinicalNote<
       confirmedBy: { select: { fullName: true, username: true, email: true } },
       parentNote: true,
       childNotes: { orderBy: { createdAt: "asc" } },
-      alertasFidelidad: true,
       patient: {
         select: {
           id: true,
@@ -552,6 +555,7 @@ export const getClinicalNote: GetClinicalNote<
 
   return {
     ...(note as unknown as ClinicalNoteDetail),
+    alertasFidelidad: toAlertList(note.alertasFidelidad),
     aiProgress: getAiProgress(noteId),
   };
 };
@@ -619,7 +623,6 @@ export const getEpicrisis: GetEpicrisis<
       confirmedBy: { select: { fullName: true, username: true, email: true } },
       parentEpicrisis: true,
       childEpicrises: { orderBy: { createdAt: "asc" } },
-      alertasFidelidad: true,
       patient: {
         select: {
           id: true,
@@ -637,7 +640,10 @@ export const getEpicrisis: GetEpicrisis<
 
   await assertMedicoPatientAccess(user.id, epicrisis.patientId);
 
-  return epicrisis as unknown as EpicrisisDetail;
+  return {
+    ...(epicrisis as unknown as EpicrisisDetail),
+    alertasFidelidad: toAlertList(epicrisis.alertasFidelidad),
+  };
 };
 
 // ---------------------------------------------------------------------------

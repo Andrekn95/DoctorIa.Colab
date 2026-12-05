@@ -6,6 +6,8 @@
 
 import { z } from "zod";
 import type { SectionKey } from "./noteValidation";
+import { isEmptyPlaceholder } from "./aiText";
+import { toAlertList } from "./fidelityAlerts";
 
 export const MAX_TRANSCRIPT_CHARS = 30_000;
 
@@ -30,7 +32,7 @@ export type ConsultationExtraction = {
 function cleanText(val: unknown): string | null {
   if (val === null || val === undefined) return null;
   const s = String(val).trim();
-  if (s === "" || ["null", "n/a", "ninguno", "ninguna"].includes(s.toLowerCase())) {
+  if (isEmptyPlaceholder(s) || ["ninguno", "ninguna"].includes(s.toLowerCase())) {
     return null;
   }
   return s;
@@ -57,13 +59,13 @@ export const consultationResponseSchema = z.object({
   }),
   medications: z.array(z.unknown()).optional().default([]),
   unclassifiedContent: flexibleText.optional(),
-  alertas_fidelidad: z.array(z.string()).optional().default([]),
+  alertas_fidelidad: z.unknown().optional().transform(toAlertList),
 });
 
 export function normalizeForMatch(text: string): string {
   return text
     .normalize("NFD")
-    .replace(/[\̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
@@ -141,7 +143,7 @@ Reglas estrictas:
 2. "motivoConsulta": por qué viene el paciente. "notaClinica": enfermedad actual y síntomas relatados. "examenFisico": hallazgos de la exploración. "valoracionClinica": impresión diagnóstica del médico. "planIndicaciones": tratamiento, exámenes, recomendaciones y controles.
 3. "medicationName": el nombre del medicamento tal como se dijo en la transcripción. Deja "" en dose, frequency, route, duration o instructions si no se mencionan.
 4. Si no se menciona ningún medicamento, "medications" es [].
-5. Si una sección no tiene información, pon exactamente: "No mencionado en la consulta".
+5. Si una sección no tiene información, pon "".
 6. Ignora saludos y conversación sin contenido clínico. Lo clínico que no encaje en ninguna sección va en "unclassifiedContent".
 7. "alertas_fidelidad": lista de ambiguedades o datos que pueden requerir revisión (ej: "dolor de cabeza" sin localización, "mejoró" sin contexto temporal). Usa [] si no hay alertas.
 

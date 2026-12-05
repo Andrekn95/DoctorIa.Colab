@@ -43,6 +43,7 @@ import {
   SectionEditor,
   type SectionDraft,
 } from "../components/SectionEditor";
+import { FidelityAlerts } from "../components/FidelityAlerts";
 import { StatusBadge } from "../components/StatusBadge";
 import { CIE11SearchDialog, type CIE11Result } from "../components/CIE11SearchDialog";
 import type { SectionKey } from "../services/noteValidation";
@@ -466,6 +467,7 @@ function ClinicalNotePageContent() {
             examenFisico: string | null;
             valoracionClinica: string | null;
             planIndicaciones: string | null;
+            alertasFidelidad?: string[];
           };
         }).aiDraft;
         const apply = await confirm({
@@ -484,7 +486,8 @@ function ClinicalNotePageContent() {
             examenFisico?: string;
             valoracionClinica?: string;
             planIndicaciones?: string;
-          } = { noteId: note.id };
+            alertasFidelidad?: string[];
+          } = { noteId: note.id, alertasFidelidad: draft.alertasFidelidad ?? [] };
           if (draft.motivoConsulta != null) payload.motivoConsulta = draft.motivoConsulta;
           if (draft.notaClinica != null) payload.notaClinica = draft.notaClinica;
           if (draft.examenFisico != null) payload.examenFisico = draft.examenFisico;
@@ -888,6 +891,9 @@ function ClinicalNotePageContent() {
                   <div className="h-full w-1/3 animate-pulse rounded-full bg-primary/60" />
                 </div>
               </div>
+            )}
+            {note.status !== "CONFIRMED" && (
+              <FidelityAlerts alerts={note.alertasFidelidad} />
             )}
             <SectionEditor draft={draft} onChange={persistDraft} disabled={aiBusy} />
             {note.status === "DRAFT_AI_ASSISTED" && (

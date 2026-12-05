@@ -88,6 +88,44 @@ describe("toConsultationExtraction", () => {
     expect(result.medications).toEqual([]);
   });
 
+  it("trata 'No mencionado en la consulta' como sección vacía y mantiene el fallback (RNF-004)", () => {
+    const filler = "No mencionado en la consulta.";
+    const result = toConsultationExtraction(
+      parse({
+        sections: {
+          motivoConsulta: filler,
+          notaClinica: filler,
+          examenFisico: "no mencionado",
+          valoracionClinica: filler,
+          planIndicaciones: filler,
+        },
+      }),
+      transcript,
+    );
+    expect(result.sections.motivoConsulta).toBeNull();
+    expect(result.sections.notaClinica).toBe(transcript);
+  });
+
+  it("normaliza alertas_fidelidad: ausente → [], ignora valores que no son texto", () => {
+    const sections = {
+      motivoConsulta: "Fiebre",
+      notaClinica: "",
+      examenFisico: "",
+      valoracionClinica: "",
+      planIndicaciones: "",
+    };
+    expect(toConsultationExtraction(parse({ sections }), transcript).alertasFidelidad).toEqual([]);
+    const result = toConsultationExtraction(
+      parse({ sections, alertas_fidelidad: ["  Fiebre sin cifra  ", 3, { a: 1 }, ""] }),
+      transcript,
+    );
+    expect(result.alertasFidelidad).toEqual(["Fiebre sin cifra"]);
+    expect(
+      toConsultationExtraction(parse({ sections, alertas_fidelidad: "texto suelto" }), transcript)
+        .alertasFidelidad,
+    ).toEqual([]);
+  });
+
   it("rechaza respuestas sin el objeto sections", () => {
     expect(consultationResponseSchema.safeParse({ medications: [] }).success).toBe(false);
   });

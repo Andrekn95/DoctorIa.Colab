@@ -7,6 +7,7 @@ import { saveConsultationRecord, useAction } from "wasp/client/operations";
 import { AlertTriangle, Loader2, Pill, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "../../client/hooks/use-toast";
 import { cn } from "../../client/utils";
+import { FidelityAlerts } from "../components/FidelityAlerts";
 import { REQUIRED_SECTIONS, SECTION_LABELS } from "../services/noteValidation";
 import type {
   ConsultationExtraction,
@@ -83,6 +84,7 @@ export function ConsultationReview({
         citaId,
         transcript,
         aiAssisted,
+        alertasFidelidad: extraction.alertasFidelidad ?? [],
         sections,
         medications: medications.map(({ key: _key, ...m }) => m),
       });
@@ -141,6 +143,8 @@ export function ConsultationReview({
             </span>
           </div>
         )}
+
+        <FidelityAlerts alerts={extraction.alertasFidelidad} />
 
         <div className="space-y-4">
           {REQUIRED_SECTIONS.map((key) => (

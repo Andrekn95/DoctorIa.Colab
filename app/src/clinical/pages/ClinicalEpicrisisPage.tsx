@@ -37,6 +37,7 @@ import {
 } from "../../client/components/ui/card";
 import { Badge } from "../../client/components/ui/badge";
 import { StatusBadge } from "../components/StatusBadge";
+import { FidelityAlerts } from "../components/FidelityAlerts";
 import { CIE11SearchDialog, type CIE11Result } from "../components/CIE11SearchDialog";
 import { extractSuggestedDiagnoses } from "../services/clinicalFormat";
 import {
@@ -366,6 +367,7 @@ function ClinicalEpicrisisPageContent() {
               La información generada debe ser revisada y validada por el profesional.
             </p>
           )}
+          {!isConfirmed && <FidelityAlerts alerts={epicrisis.alertasFidelidad} />}
           {EPICRISIS_FIELDS.map(([key, label]) => (
             <div key={key}>
               <p className="mono-label mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">
