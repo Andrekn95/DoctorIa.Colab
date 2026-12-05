@@ -28,6 +28,7 @@ import {
 import { ensureMedico } from "./services/guards";
 import { REQUIRED_SECTIONS, SECTION_LABELS } from "./services/noteValidation";
 import { assertMedicoPatientAccess } from "./services/patientAccess";
+import { toAlertList } from "./services/fidelityAlerts";
 
 const getConsultationSessionInputSchema = z.object({
   citaId: z.string().min(1),
@@ -280,6 +281,7 @@ const saveConsultationInputSchema = z.object({
   // Vacía si el médico completó la nota a mano sin grabar la conversación.
   transcript: z.string().trim().max(MAX_TRANSCRIPT_CHARS),
   aiAssisted: z.boolean(),
+  alertasFidelidad: z.array(z.string()).optional().transform(toAlertList),
   sections: z.object({
     motivoConsulta: optionalText,
     notaClinica: optionalText,
@@ -339,6 +341,7 @@ export const saveConsultationRecord: SaveConsultationRecord<
         originalText,
         ...args.sections,
         aiAssisted: args.aiAssisted,
+        alertasFidelidad: args.alertasFidelidad,
         status: "REVIEWED",
         noteType: "ORIGINAL",
       },

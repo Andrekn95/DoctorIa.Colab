@@ -40,6 +40,7 @@ import type {
   RecordEpicrisisExport,
   CreateVitalSignAction,
   CreatePreClinicalRecord,
+  UpdateProfile,
 } from "wasp/server/operations";
 import * as z from "zod";
 import type { CitaStatus, PreClinicalRecord } from "@prisma/client";
@@ -155,6 +156,7 @@ const updateClinicalNoteDraftInputSchema = z.object({
   valoracionClinica: z.string().optional(),
   planIndicaciones: z.string().optional(),
   sectionsNotApplicable: z.record(z.string(), z.string()).optional(),
+  alertasFidelidad: z.array(z.string()).optional(),
 });
 
 type UpdateClinicalNoteDraftInput = z.infer<
@@ -203,6 +205,7 @@ export const updateClinicalNoteDraft: UpdateClinicalNoteDraft<
       valoracionClinica: args.valoracionClinica ?? undefined,
       planIndicaciones: args.planIndicaciones ?? undefined,
       sectionsNotApplicable: args.sectionsNotApplicable ?? undefined,
+      alertasFidelidad: args.alertasFidelidad ?? undefined,
       status: newStatus,
     },
   });
@@ -247,6 +250,7 @@ type RequestAIStructuringConflict = {
     valoracionClinica: string | null;
     planIndicaciones: string | null;
     unclassifiedContent: string | null;
+    alertasFidelidad: string[];
   };
 };
 
@@ -336,6 +340,7 @@ export const requestAIStructuring: RequestAIStructuring<
           valoracionClinica: result.sections.valoracionClinica ?? undefined,
           planIndicaciones: result.sections.planIndicaciones ?? undefined,
           unclassifiedContent: result.unclassifiedContent ?? undefined,
+          alertasFidelidad: result.alertasFidelidad ?? [],
         },
       });
     } catch (err: any) {
@@ -362,6 +367,7 @@ export const requestAIStructuring: RequestAIStructuring<
             valoracionClinica: result.sections.valoracionClinica ?? null,
             planIndicaciones: result.sections.planIndicaciones ?? null,
             unclassifiedContent: result.unclassifiedContent ?? null,
+            alertasFidelidad: result.alertasFidelidad ?? [],
           },
         };
       }
@@ -598,6 +604,7 @@ export const generateAddendumDraftAction: GenerateAddendumDraftAction<
       valoracionClinica: result.sections.valoracionClinica ?? undefined,
       planIndicaciones: result.sections.planIndicaciones ?? undefined,
       unclassifiedContent: result.unclassifiedContent ?? undefined,
+      alertasFidelidad: result.alertasFidelidad ?? [],
     },
   });
 
@@ -686,6 +693,7 @@ export const generateEpicrisisDraft: GenerateEpicrisisDraft<
       validatedDiagnoses: result.elements.validatedDiagnoses ?? undefined,
       conditionAtDischarge: result.elements.conditionAtDischarge ?? undefined,
       followUpInstructions: result.elements.followUpInstructions ?? undefined,
+      alertasFidelidad: result.alertasFidelidad ?? [],
       responsibleProfessional:
         user.fullName ?? user.username ?? user.email ?? "",
       dateTime: new Date(),
@@ -3524,4 +3532,49 @@ export const confirmPatientAppointment: any = async (
     success: true,
     cita: updatedCita,
   };
+};
+
+// ---------------------------------------------------------------------------
+// updateProfile: el usuario autenticado actualiza su nombre visible.
+// El email no se edita aquí: es la identidad de login (AuthIdentity) y
+// cambiarlo exige reverificación.
+// ---------------------------------------------------------------------------
+
+const updateProfileInputSchema = z.object({
+  fullName: z.string().trim().min(1, "El nombre es obligatorio").max(120),
+});
+
+type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
+
+export const updateProfile: UpdateProfile<
+  UpdateProfileInput,
+  { id: string; fullName: string | null }
+> = async (rawArgs, context) => {
+  if (!context.user) {
+    throw new HttpError(401, "Debe iniciar sesión");
+  }
+  if (context.user.isActive === false) {
+    throw new HttpError(403, "Usuario inactivo");
+  }
+
+  const { fullName } = ensureArgsSchemaOrThrowHttpError(
+    updateProfileInputSchema,
+    rawArgs,
+  );
+
+  const updated = await context.entities.User.update({
+    where: { id: context.user.id },
+    data: { fullName },
+    select: { id: true, fullName: true },
+  });
+
+  await createAuditEntry({
+    userId: context.user.id,
+    action: "UPDATE_PROFILE",
+    resourceType: "USER",
+    resourceId: context.user.id,
+    metadata: { updatedFields: "fullName" },
+  });
+
+  return updated;
 };

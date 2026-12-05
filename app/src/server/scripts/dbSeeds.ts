@@ -248,6 +248,7 @@ export async function seedSyntheticClinicalData(prismaClient: PrismaClient) {
   const patientAccounts = [
     { email: "paciente1@doctoria.com", patientIndex: 0 },
     { email: "paciente2@doctoria.com", patientIndex: 1 },
+    { email: "paciente5@doctoria.com", syntheticIdMatch: "PAC-005", name: "Lucía Castillo" },
     { email: "ana.benalcazar@doctoria.com", syntheticIdMatch: "PAC-011", name: "Ana Lucía Benalcázar" },
     { email: "carlos.torres@doctoria.com", syntheticIdMatch: "PAC-013", name: "Carlos Torres" },
     { email: "carlos.morales@doctoria.com", syntheticIdMatch: "PAC-008", name: "Carlos Eduardo Morales" },

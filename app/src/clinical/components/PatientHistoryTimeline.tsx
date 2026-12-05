@@ -7,6 +7,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { Button } from "../../client/components/ui/button";
+import { Badge } from "../../client/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -14,6 +15,22 @@ import {
   CardTitle,
 } from "../../client/components/ui/card";
 import { StatusBadge } from "./StatusBadge";
+
+// Detecta códigos CIE-10 en texto clínico
+function detectCIE10Codes(text: string): string[] {
+  if (!text) return [];
+  const cie10Regex = /\b([A-T][0-9][0-9](?:\.[0-9A-Z][0-9A-Z])?)\b/g;
+  const codes = new Set<string>();
+  let match;
+  while ((match = cie10Regex.exec(text)) !== null) {
+    const code = match[1].toUpperCase();
+    // Validar formato CIE-10
+    if (/^[A-T][0-9]{2}(\.[0-9A-Z][0-9A-Z]?)?$/.test(code)) {
+      codes.add(code);
+    }
+  }
+  return Array.from(codes);
+}
 
 type Person = {
   fullName: string | null;
@@ -26,10 +43,18 @@ type HistoryNoteData = {
   status: string;
   noteType: string;
   originalText: string;
+  motivoConsulta: string | null;
+  notaClinica: string | null;
+  examenFisico: string | null;
+  valoracionClinica: string | null;
+  planIndicaciones: string | null;
   addendumReason: string | null;
   createdAt: Date | string;
   author: Person;
   confirmedBy: Person | null;
+  cie11Code: string | null;
+  cie11Description: string | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
   childNotes: {
     id: string;
     status: string;
@@ -53,6 +78,9 @@ type HistoryEpicrisisData = {
   createdAt: Date | string;
   author: Person;
   confirmedBy: Person | null;
+  cie11Code: string | null;
+  cie11Description: string | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
 };
 
 function personLabel(person: Person | null): string {
@@ -61,6 +89,7 @@ function personLabel(person: Person | null): string {
 }
 
 function NoteItem({ note }: { note: HistoryNoteData }) {
+  const cie10Codes = detectCIE10Codes(note.originalText);
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
@@ -71,6 +100,17 @@ function NoteItem({ note }: { note: HistoryNoteData }) {
               {note.noteType === "ADDENDUM" ? "Adenda" : "Nota clínica"}
             </span>
             <StatusBadge status={note.status} />
+            {note.cie11Code && (
+              <Badge variant="outline" className="text-xs border-primary text-primary">
+                CIE-11: {note.cie11Code}
+              </Badge>
+            )}
+            {cie10Codes.length > 0 && (
+              <Badge variant="outline" className="text-xs border-amber-500 text-amber-600">
+                CIE-10: {cie10Codes.slice(0, 2).join(", ")}
+                {cie10Codes.length > 2 && `+${cie10Codes.length - 2}`}
+              </Badge>
+            )}
           </div>
           <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
@@ -105,6 +145,9 @@ function NoteItem({ note }: { note: HistoryNoteData }) {
 }
 
 function EpicrisisItem({ epicrisis }: { epicrisis: HistoryEpicrisisData }) {
+  const cie10Codes = detectCIE10Codes(
+    epicrisis.reasonForAdmission || epicrisis.validatedDiagnoses || ""
+  );
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
@@ -117,6 +160,17 @@ function EpicrisisItem({ epicrisis }: { epicrisis: HistoryEpicrisisData }) {
                 : "Epicrisis"}
             </span>
             <StatusBadge status={epicrisis.status} />
+            {epicrisis.cie11Code && (
+              <Badge variant="outline" className="text-xs border-primary text-primary">
+                CIE-11: {epicrisis.cie11Code}
+              </Badge>
+            )}
+            {cie10Codes.length > 0 && (
+              <Badge variant="outline" className="text-xs border-amber-500 text-amber-600">
+                CIE-10: {cie10Codes.slice(0, 2).join(", ")}
+                {cie10Codes.length > 2 && `+${cie10Codes.length - 2}`}
+              </Badge>
+            )}
           </div>
           <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">

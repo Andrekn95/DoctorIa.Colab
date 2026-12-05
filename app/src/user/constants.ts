@@ -3,13 +3,6 @@ import { routes } from "wasp/client/router";
 
 export const userMenuItems = [
   {
-    name: "Pacientes",
-    to: routes.ClinicalPatientsRoute.to,
-    icon: Users,
-    isAdminOnly: false,
-    isAuthRequired: true,
-  },
-  {
     name: "Cuenta",
     to: routes.AccountRoute.to,
     icon: Settings,

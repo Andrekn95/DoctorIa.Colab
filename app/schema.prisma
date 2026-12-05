@@ -327,6 +327,9 @@ model ClinicalNote {
   planIndicaciones   String?
   sectionsNotApplicable Json? // { seccion: "justificación" }
 
+  // Alertas de fidelidad detectadas por IA (ambiguedades, datos incompletos)
+  alertasFidelidad Json? // string[]
+
   aiAssisted         Boolean @default(false)
   aiRawResponse      String? // solo auditoría/debug, NO clínico
   unclassifiedContent String? // "Requiere revisión"
@@ -383,6 +386,9 @@ model Epicrisis {
   followUpInstructions   String?
   responsibleProfessional String
   dateTime               DateTime
+
+  // Alertas de fidelidad detectadas por IA (ambiguedades, datos incompletos)
+  alertasFidelidad Json? // string[]
 
   aiAssisted Boolean @default(true)
   status   String @default("DRAFT_AI_ASSISTED") // DRAFT_AI_ASSISTED | REVIEWED | CONFIRMED

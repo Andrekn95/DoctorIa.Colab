@@ -155,6 +155,7 @@ describe("requestAIStructuring", () => {
       valoracionClinica: "Valoración IA",
       planIndicaciones: "Plan IA",
       unclassifiedContent: "Contenido extra IA",
+      alertasFidelidad: [],
     });
     expect(result.message).toContain("modificado mientras la IA procesaba");
     expect(createAuditEntry).toHaveBeenCalledWith(

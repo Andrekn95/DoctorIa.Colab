@@ -4,6 +4,7 @@ import {
   getActiveDoctorsForPatient,
   getAvailableSlots,
   requestPatientAppointment,
+  rescheduleMyAppointment,
   listMisDependientes,
 } from "wasp/client/operations";
 import { toast } from "../../client/hooks/use-toast";
@@ -40,6 +41,14 @@ import {
   UserCheck,
 } from "lucide-react";
 
+export interface RescheduleCitaTarget {
+  id: string;
+  medicoId: string;
+  medicoName?: string;
+  specialty?: string;
+  durationMinutes?: number;
+}
+
 interface RequestAppointmentModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -47,6 +56,8 @@ interface RequestAppointmentModalProps {
   patientName?: string;
   patientId?: string;
   defaultMedicoId?: string;
+  defaultCategory?: string;
+  rescheduleCita?: RescheduleCitaTarget | null;
 }
 
 const ALL_DAY_SLOTS = [
@@ -61,9 +72,14 @@ export function RequestAppointmentModal({
   onOpenChange,
   onDone,
   defaultMedicoId,
+  defaultCategory,
+  rescheduleCita,
 }: RequestAppointmentModalProps) {
-  const [medicoId, setMedicoId] = useState(defaultMedicoId ?? "");
-  const [category, setCategory] = useState("all");
+  const isReschedule = Boolean(rescheduleCita);
+  const [medicoId, setMedicoId] = useState(
+    rescheduleCita?.medicoId ?? defaultMedicoId ?? "",
+  );
+  const [category, setCategory] = useState(defaultCategory ?? "all");
   const [date, setDate] = useState("");
   const [debouncedDate, setDebouncedDate] = useState("");
   const [time, setTime] = useState("");
@@ -94,7 +110,7 @@ export function RequestAppointmentModal({
       ? {
           medicoId,
           date: debouncedDate,
-          durationMinutes: 30,
+          durationMinutes: rescheduleCita?.durationMinutes ?? 30,
           timezoneOffset: new Date().getTimezoneOffset(),
         }
       : ({} as any),
@@ -104,7 +120,7 @@ export function RequestAppointmentModal({
   const { data: dependientesData } = useQuery(
     listMisDependientes,
     {},
-    { enabled: open, staleTime: 60_000, refetchOnWindowFocus: false },
+    { enabled: open && !isReschedule, staleTime: 60_000, refetchOnWindowFocus: false },
   );
 
   const dependientes: any[] = Array.isArray(dependientesData)
@@ -118,10 +134,11 @@ export function RequestAppointmentModal({
     : "";
 
   const requestAppointmentFn = useAction(requestPatientAppointment);
+  const rescheduleAppointmentFn = useAction(rescheduleMyAppointment);
 
   const resetForm = () => {
-    setMedicoId(defaultMedicoId ?? "");
-    setCategory("all");
+    setMedicoId(rescheduleCita?.medicoId ?? defaultMedicoId ?? "");
+    setCategory(defaultCategory ?? "all");
     setDate("");
     setTime("");
     setReason("");
@@ -134,7 +151,7 @@ export function RequestAppointmentModal({
     if (open) {
       resetForm();
     }
-  }, [open, defaultMedicoId]);
+  }, [open, defaultMedicoId, defaultCategory, rescheduleCita]);
 
   const doctors: any[] = Array.isArray(doctorsData) ? doctorsData : [];
   const filteredDoctors = filterDoctorsByCategory(doctors, category);
@@ -196,6 +213,20 @@ export function RequestAppointmentModal({
 
     setIsSubmitting(true);
     try {
+      if (rescheduleCita) {
+        await rescheduleAppointmentFn({
+          citaId: rescheduleCita.id,
+          scheduledAt: scheduledAt.toISOString(),
+        });
+        toast({
+          title: "Cita reprogramada",
+          description: "El nuevo horario quedó registrado y pendiente de confirmación de secretaría.",
+        });
+        onDone?.();
+        onOpenChange(false);
+        return;
+      }
+
       const res: any = await requestAppointmentFn({
         medicoId,
         scheduledAt: scheduledAt.toISOString(),
@@ -206,7 +237,7 @@ export function RequestAppointmentModal({
 
       setSubmittedCita({
         ...(res?.cita || {}),
-        doctorName: selectedDoctor?.fullName || selectedDoctor?.email,
+        doctorName: selectedDoctor?.fullName || "Médico asignado",
         specialty: selectedDoctor?.specialty || "Medicina General",
         date,
         time,
@@ -215,8 +246,8 @@ export function RequestAppointmentModal({
       });
 
       toast({
-        title: "✅ Solicitud de Cita y Asignación Registrada",
-        description: `La cita con ${selectedDoctor?.fullName || "el médico"} ha sido agendada${dependienteLabel ? ` a nombre de ${dependienteLabel}` : ""}.`,
+        title: "Solicitud de cita registrada",
+        description: `Tu cita con ${selectedDoctor?.fullName || "el profesional"} quedó pendiente de confirmación${dependienteLabel ? ` para ${dependienteLabel}` : ""}.`,
       });
 
       if (onDone) {
@@ -224,10 +255,10 @@ export function RequestAppointmentModal({
       }
     } catch (err: any) {
       toast({
-        title: "Error al solicitar cita",
+        title: isReschedule ? "Error al reprogramar cita" : "Error al solicitar cita",
         description:
           err?.message ||
-          "No se pudo completar la solicitud. Por favor intenta otro horario.",
+          "No se pudo completar la operación. Por favor intenta otro horario.",
         variant: "destructive",
       });
     } finally {
@@ -241,7 +272,7 @@ export function RequestAppointmentModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
             <CalendarDays className="size-5 text-primary" />
-            Solicitar Cita Médica
+            {isReschedule ? "Reprogramar cita" : "Solicitar cita médica"}
           </DialogTitle>
         </DialogHeader>
 
@@ -251,10 +282,10 @@ export function RequestAppointmentModal({
               <CheckCircle2 className="size-6 shrink-0 text-emerald-400 mt-0.5" />
               <div className="space-y-1">
                 <h4 className="font-bold text-sm text-foreground">
-                  ¡Cita agendada y médico asignado con éxito!
+                  ¡Solicitud registrada (por confirmar)!
                 </h4>
                 <p className="text-xs text-muted-foreground">
-                  El turno ha quedado registrado en la agenda médica. La ficha clínica y la autorización siguen asociadas al titular.
+                  El turno quedó reservado en agenda. Secretaría confirmará tu cita antes de la atención clínica.
                 </p>
               </div>
             </div>
@@ -325,8 +356,20 @@ export function RequestAppointmentModal({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 py-2">
-            {/* 1. Titular o dependiente */}
-            <div className="space-y-1.5">
+            {isReschedule ? (
+              <div className="rounded-lg border border-outline-variant bg-surface-container/40 px-3.5 py-2.5 text-xs">
+                <span className="text-muted-foreground">Profesional: </span>
+                <strong className="text-foreground">
+                  {rescheduleCita?.medicoName || selectedDoctor?.fullName || "Médico asignado"}
+                </strong>
+                {rescheduleCita?.specialty && (
+                  <span className="text-muted-foreground"> ({rescheduleCita.specialty})</span>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* 1. Titular o dependiente */}
+                <div className="space-y-1.5">
               <Label htmlFor="cita-paciente" className="text-xs font-semibold text-foreground">
                 1. ¿Para quién es la cita? *
               </Label>
@@ -418,7 +461,7 @@ export function RequestAppointmentModal({
                     <SelectItem key={doc.id} value={doc.id}>
                       <div className="flex items-center gap-2">
                         <Stethoscope className="size-3.5 text-primary" />
-                        <span className="font-medium text-foreground">{doc.fullName || doc.email}</span>
+                        <span className="font-medium text-foreground">{doc.fullName || "Médico"}</span>
                         {doc.specialty && (
                           <Badge variant="outline" className="text-[10px] py-0 px-1 border-outline-variant text-muted-foreground">
                             {doc.specialty}
@@ -434,11 +477,13 @@ export function RequestAppointmentModal({
                 <div className="flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-[11px] text-muted-foreground mt-1.5">
                   <UserCheck className="size-3.5 text-primary shrink-0" />
                   <span>
-                    El profesional <strong className="text-foreground">{selectedDoctor.fullName || selectedDoctor.email}</strong> quedará asignado para revisar tu ficha médica en esta cita.
+                    Solicitarás turno con <strong className="text-foreground">{selectedDoctor.fullName || "el profesional"}</strong>. Secretaría confirmará tu cita antes de la consulta.
                   </span>
                 </div>
               )}
             </div>
+              </>
+            )}
 
             {/* 3. Selección de Fecha (calendario visual) */}
             <div className="space-y-1.5">
@@ -551,18 +596,20 @@ export function RequestAppointmentModal({
             </div>
 
             {/* 5. Motivo de la Cita */}
-            <div className="space-y-1.5">
-              <Label htmlFor="appointment-reason" className="text-xs font-semibold text-foreground">
-                5. Motivo de consulta (opcional)
-              </Label>
-              <Textarea
-                id="appointment-reason"
-                placeholder="Describe brevemente tus síntomas o el motivo de la consulta (ej. Control de presión arterial, chequeo anual, etc.)"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="border-outline-variant bg-surface-container/60 text-xs min-h-[70px] resize-none"
-              />
-            </div>
+            {!isReschedule && (
+              <div className="space-y-1.5">
+                <Label htmlFor="appointment-reason" className="text-xs font-semibold text-foreground">
+                  5. Motivo de consulta (opcional)
+                </Label>
+                <Textarea
+                  id="appointment-reason"
+                  placeholder="Describe brevemente tus síntomas o el motivo de la consulta (ej. Control de presión arterial, chequeo anual, etc.)"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  className="border-outline-variant bg-surface-container/60 text-xs min-h-[70px] resize-none"
+                />
+              </div>
+            )}
 
             <DialogFooter className="pt-3 gap-2">
               <Button
@@ -582,12 +629,12 @@ export function RequestAppointmentModal({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" />
-                    Procesando solicitud…
+                    {isReschedule ? "Reprogramando…" : "Procesando solicitud…"}
                   </>
                 ) : (
                   <>
                     <CalendarDays className="size-3.5" />
-                    Confirmar Solicitud de Cita
+                    {isReschedule ? "Confirmar nuevo horario" : "Confirmar solicitud de cita"}
                   </>
                 )}
               </Button>

@@ -180,12 +180,12 @@ export function CertificatePanel({
       <div className="mx-auto flex max-w-2xl flex-col gap-5">
         <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
           <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground" htmlFor="cert-dx">
-            Diagnóstico (CIE-11)
+            Diagnóstico (CIE-11/CIE-10)
             <input
               id="cert-dx"
               value={diagnosis}
               onChange={(e) => setDiagnosis(e.target.value)}
-              placeholder="Pendiente: lo propondrá DoctorIA"
+              placeholder="Ej: R51 (Cefalea) o J45.9 (Asma)"
               className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </label>

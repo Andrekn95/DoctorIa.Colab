@@ -35,7 +35,8 @@ export type AuditAction =
   | "DELETE_DOCUMENT"
   | "ADMIN_MANAGE_USER"
   | "ADMIN_MANAGE_ROLE"
-  | "ADMIN_MANAGE_DATA";
+  | "ADMIN_MANAGE_DATA"
+  | "UPDATE_PROFILE";
 
 export type AuditResourceType =
   | "PATIENT"

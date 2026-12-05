@@ -10,7 +10,8 @@
 // Salas:
 //   - "medico:<userId>": cada médico recibe solo los cambios de SU agenda.
 //   - "staff": secretaría y admin ven todas las agendas.
-// Usuarios anónimos o pacientes no se unen a ninguna sala (no reciben nada).
+//   - "paciente:<userId>": cada paciente recibe actualizaciones de SUS citas.
+// Usuarios anónimos o sin rol no reciben eventos clínicos.
 
 import type { WebSocketDefinition } from "wasp/server/webSocket";
 
@@ -37,12 +38,20 @@ export const webSocketFn: WebSocketDefinition<
 
   io.on("connection", (socket) => {
     const user = socket.data.user as
-      | { id: string; isMedico?: boolean; isSecretaria?: boolean; isAdmin?: boolean; isActive?: boolean }
+      | {
+          id: string;
+          isMedico?: boolean;
+          isSecretaria?: boolean;
+          isAdmin?: boolean;
+          isPaciente?: boolean;
+          isActive?: boolean;
+        }
       | undefined;
     if (!user || user.isActive === false) return;
 
     if (user.isMedico) void socket.join(`medico:${user.id}`);
     if (user.isSecretaria || user.isAdmin) void socket.join("staff");
+    if (user.isPaciente) void socket.join(`paciente:${user.id}`);
   });
 };
 
@@ -58,5 +67,14 @@ export function notifyAgendaChanged(...medicoIds: Array<string | null | undefine
     ioRef.to(rooms).emit("agendaChanged");
   } catch {
     // Ignorado a propósito (ver comentario arriba).
+  }
+}
+
+export function notifyPatientAgendaChanged(patientUserId?: string | null): void {
+  if (!ioRef || !patientUserId) return;
+  try {
+    ioRef.to(`paciente:${patientUserId}`).emit("agendaChanged");
+  } catch {
+    // Ignorado a propósito.
   }
 }

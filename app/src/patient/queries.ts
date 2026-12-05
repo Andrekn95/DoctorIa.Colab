@@ -134,7 +134,7 @@ export const getActiveDoctorsForPatient: any = async (
   ensureRole(context.user, "paciente", "admin", "secretaria", "medico");
   return await context.entities.User.findMany({
     where: { isMedico: true, isAdmin: false, isActive: true },
-    select: { id: true, fullName: true, specialty: true, email: true },
+    select: { id: true, fullName: true, specialty: true },
     orderBy: { fullName: "asc" },
   });
 };
@@ -158,7 +158,6 @@ export const getPatientAppointments: any = async (_rawArgs: any, context: any) =
         select: {
           id: true,
           fullName: true,
-          email: true,
           specialty: true,
         },
       },
@@ -212,10 +211,10 @@ export const getPatientClinicalHistory: any = async (
   });
 
   if (!patient) {
-    return { linked: false, notes: [], epicrises: [] };
+    return { linked: false, notes: [], epicrises: [], prescriptions: [] };
   }
 
-  const [notes, epicrises] = await Promise.all([
+  const [notes, epicrises, prescriptions] = await Promise.all([
     context.entities.ClinicalNote.findMany({
       where: {
         patientId: patient.id,
@@ -266,12 +265,41 @@ export const getPatientClinicalHistory: any = async (
         },
       },
     }),
+    context.entities.Prescription.findMany({
+      where: {
+        patientId: patient.id,
+        isActive: true,
+        OR: [
+          { clinicalNoteId: null },
+          { clinicalNote: { status: "CONFIRMED" } },
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        createdAt: true,
+        medicationName: true,
+        dose: true,
+        frequency: true,
+        route: true,
+        duration: true,
+        instructions: true,
+        clinicalNoteId: true,
+        prescribedBy: {
+          select: {
+            fullName: true,
+            specialty: true,
+          },
+        },
+      },
+    }),
   ]);
 
   return {
     linked: true,
     notes,
     epicrises,
+    prescriptions,
   };
 };
 

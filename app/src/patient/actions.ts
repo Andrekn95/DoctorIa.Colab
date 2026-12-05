@@ -4,7 +4,10 @@ import { ensurePaciente } from "../clinical/services/guards";
 import { createAuditEntry } from "../clinical/services/audit";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 import { validateNoOverlap } from "../clinical/services/appointmentAvailability";
-import { notifyAgendaChanged } from "../server/webSocket";
+import {
+  notifyAgendaChanged,
+  notifyPatientAgendaChanged,
+} from "../server/webSocket";
 
 const updateMyPatientProfileSchema = z.object({
   firstName: z.string().trim().min(1, "El nombre es obligatorio").max(60),
@@ -198,46 +201,13 @@ export const requestPatientAppointment: any = async (
           id: true,
           fullName: true,
           specialty: true,
-          email: true,
         },
       },
     },
   });
 
-  // Asignación de acceso médico (MedicoPatientAccess): garantiza que el médico seleccionado
-  // tenga acceso a la ficha clínica del paciente para la consulta programada.
-  const existingAccess = await context.entities.MedicoPatientAccess.findUnique({
-    where: {
-      medicoId_patientId: {
-        medicoId: data.medicoId,
-        patientId: patient.id,
-      },
-    },
-  });
-
-  if (!existingAccess) {
-    await context.entities.MedicoPatientAccess.create({
-      data: {
-        medicoId: data.medicoId,
-        patientId: patient.id,
-        grantedById: user.id,
-      },
-    });
-
-    await createAuditEntry({
-      userId: user.id,
-      action: "ASSIGN_PATIENT_TO_MEDICO",
-      resourceType: "PATIENT",
-      resourceId: patient.id,
-      patientId: patient.id,
-      metadata: {
-        action: "PATIENT_AUTO_ASSIGN_MEDICO",
-        medicoId: data.medicoId,
-        citaId: cita.id,
-      },
-    });
-  }
-
+  // CITA-01: El acceso clínico completo (MedicoPatientAccess) NO se otorga al
+  // solicitar cita; se habilita cuando secretaría/admin la confirma.
   await createAuditEntry({
     userId: user.id,
     action: "MANAGE_CITA",
@@ -250,19 +220,193 @@ export const requestPatientAppointment: any = async (
       status: cita.status,
       medicoId: data.medicoId,
       scheduledAt: data.scheduledAt.toISOString(),
-      assignedDoctor: String(!existingAccess),
       ...(dependiente
         ? { familiarDependienteId: dependiente.id, forDependiente: "true" }
         : {}),
     },
   });
 
-  // Aviso en tiempo real: la agenda del médico elegido se actualiza sin recargar.
+  // Aviso en tiempo real al médico/staff y al paciente.
   notifyAgendaChanged(data.medicoId);
+  notifyPatientAgendaChanged(user.id);
 
   return {
     success: true,
     cita,
-    assignedDoctor: !existingAccess,
+    assignedDoctor: false,
   };
+};
+
+const cancelMyAppointmentSchema = z.object({
+  citaId: z.string().min(1, "El ID de la cita es obligatorio"),
+  reason: z.string().trim().max(300).optional(),
+});
+
+export const cancelMyAppointment: any = async (
+  rawArgs: any,
+  context: any,
+) => {
+  const user = ensurePaciente(context.user);
+  const data = ensureArgsSchemaOrThrowHttpError(
+    cancelMyAppointmentSchema,
+    rawArgs,
+  );
+
+  const patient = await context.entities.SyntheticPatient.findFirst({
+    where: { userId: user.id },
+    select: { id: true },
+  });
+  if (!patient) {
+    throw new HttpError(
+      404,
+      "No se encontró una ficha de paciente vinculada a tu usuario.",
+    );
+  }
+
+  const cita = await context.entities.Cita.findFirst({
+    where: { id: data.citaId, patientId: patient.id },
+    select: { id: true, status: true, scheduledAt: true, medicoId: true },
+  });
+  if (!cita) {
+    throw new HttpError(404, "Cita no encontrada.");
+  }
+
+  if (cita.status !== "SCHEDULED") {
+    throw new HttpError(409, "Solo puedes cancelar citas programadas.");
+  }
+  if (new Date(cita.scheduledAt).getTime() <= Date.now()) {
+    throw new HttpError(400, "No puedes cancelar una cita que ya pasó.");
+  }
+
+  const updated = await context.entities.Cita.update({
+    where: { id: cita.id },
+    data: { status: "CANCELLED" },
+  });
+
+  await createAuditEntry({
+    userId: user.id,
+    action: "MANAGE_CITA",
+    resourceType: "CITA",
+    resourceId: cita.id,
+    patientId: patient.id,
+    citaId: cita.id,
+    metadata: {
+      action: "PATIENT_CANCEL_APPOINTMENT",
+      previousStatus: cita.status,
+      hasReason: String(Boolean(data.reason)),
+    },
+  });
+
+  notifyAgendaChanged(cita.medicoId);
+  notifyPatientAgendaChanged(user.id);
+
+  return { success: true, cita: updated };
+};
+
+const rescheduleMyAppointmentSchema = z.object({
+  citaId: z.string().min(1, "El ID de la cita es obligatorio"),
+  scheduledAt: z.coerce.date().refine((d) => !isNaN(d.getTime()), {
+    message: "Fecha de cita inválida",
+  }),
+});
+
+export const rescheduleMyAppointment: any = async (
+  rawArgs: any,
+  context: any,
+) => {
+  const user = ensurePaciente(context.user);
+  const data = ensureArgsSchemaOrThrowHttpError(
+    rescheduleMyAppointmentSchema,
+    rawArgs,
+  );
+
+  const patient = await context.entities.SyntheticPatient.findFirst({
+    where: { userId: user.id },
+    select: { id: true },
+  });
+  if (!patient) {
+    throw new HttpError(
+      404,
+      "No se encontró una ficha de paciente vinculada a tu usuario.",
+    );
+  }
+
+  const cita = await context.entities.Cita.findFirst({
+    where: { id: data.citaId, patientId: patient.id },
+    select: {
+      id: true,
+      status: true,
+      scheduledAt: true,
+      durationMinutes: true,
+      medicoId: true,
+    },
+  });
+  if (!cita) {
+    throw new HttpError(404, "Cita no encontrada.");
+  }
+
+  if (cita.status !== "SCHEDULED") {
+    throw new HttpError(409, "Solo puedes reprogramar citas programadas.");
+  }
+  if (data.scheduledAt.getTime() <= Date.now()) {
+    throw new HttpError(
+      400,
+      "La nueva fecha y hora de la cita debe ser en el futuro.",
+    );
+  }
+
+  const durationMinutes = cita.durationMinutes || 30;
+  await validateNoOverlap({
+    citaDelegate: context.entities.Cita,
+    medicoId: cita.medicoId,
+    scheduledAt: data.scheduledAt,
+    durationMinutes,
+    excludeCitaId: cita.id,
+  });
+
+  // Al cambiar horario, secretaría revalida la cita y se reinicia el estado de recordatorio.
+  const updated = await context.entities.Cita.update({
+    where: { id: cita.id },
+    data: {
+      scheduledAt: data.scheduledAt,
+      secretaryId: null,
+      reminderSentAt: null,
+      reminderStatus: null,
+    },
+    include: {
+      medico: {
+        select: {
+          id: true,
+          fullName: true,
+          specialty: true,
+        },
+      },
+      familiarDependiente: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          parentesco: true,
+        },
+      },
+    },
+  });
+
+  await createAuditEntry({
+    userId: user.id,
+    action: "MANAGE_CITA",
+    resourceType: "CITA",
+    resourceId: cita.id,
+    patientId: patient.id,
+    citaId: cita.id,
+    metadata: {
+      action: "PATIENT_RESCHEDULE_APPOINTMENT",
+      scheduledAt: data.scheduledAt.toISOString(),
+    },
+  });
+
+  notifyAgendaChanged(cita.medicoId);
+  notifyPatientAgendaChanged(user.id);
+
+  return { success: true, cita: updated };
 };

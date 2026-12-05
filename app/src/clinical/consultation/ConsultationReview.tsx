@@ -7,6 +7,7 @@ import { saveConsultationRecord, useAction } from "wasp/client/operations";
 import { AlertTriangle, Loader2, Pill, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "../../client/hooks/use-toast";
 import { cn } from "../../client/utils";
+import { FidelityAlerts } from "../components/FidelityAlerts";
 import { REQUIRED_SECTIONS, SECTION_LABELS } from "../services/noteValidation";
 import type {
   ConsultationExtraction,
@@ -83,6 +84,7 @@ export function ConsultationReview({
         citaId,
         transcript,
         aiAssisted,
+        alertasFidelidad: extraction.alertasFidelidad ?? [],
         sections,
         medications: medications.map(({ key: _key, ...m }) => m),
       });
@@ -110,6 +112,15 @@ export function ConsultationReview({
               ? "DoctorIA organizó la conversación. Corrige lo que haga falta: nada se guarda hasta que lo confirmes."
               : "Completa las secciones a partir de la conversación. Nada se guarda hasta que lo confirmes."}
           </p>
+          {/* Aviso de confidencialidad para cumplimiento Art. 12 LOPDP */}
+          <div className="mt-2 rounded-md bg-mint-50 dark:bg-mint-900/20 border border-mint-200 dark:border-mint-800 px-3 py-2 text-xs text-mint-800 dark:text-mint-200">
+            <strong className="font-semibold text-mint-700 dark:text-mint-300">
+              Protección de datos:
+            </strong>{" "}
+            Esta consulta utiliza IA como apoyo documental. El audio NO se almacena ni se comparte. 
+            Solo el texto estructurado queda en tu historia clínica, cifrada y bajo tu control. 
+            Has sido informado/a según Art. 12 LOPDP.
+          </div>
         </div>
         <button
           type="button"
@@ -132,6 +143,8 @@ export function ConsultationReview({
             </span>
           </div>
         )}
+
+        <FidelityAlerts alerts={extraction.alertasFidelidad} />
 
         <div className="space-y-4">
           {REQUIRED_SECTIONS.map((key) => (

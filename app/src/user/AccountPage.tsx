@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { User } from "wasp/entities";
 import {
   Card,
@@ -5,9 +6,45 @@ import {
   CardHeader,
   CardTitle,
 } from "../client/components/ui/card";
+import { Button } from "../client/components/ui/button";
+import { Input } from "../client/components/ui/input";
 import { Separator } from "../client/components/ui/separator";
+import { Edit3, Save, X, Loader2 } from "lucide-react";
+import { updateProfile } from "wasp/client/operations";
+import { toast } from "../client/hooks/use-toast";
 
 export function AccountPage({ user }: { user: User }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [fullName, setFullName] = useState(user.fullName || "");
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await updateProfile({ fullName: fullName.trim() });
+      toast({
+        title: "Perfil actualizado",
+        description: "Los cambios se han guardado correctamente.",
+      });
+      setIsEditing(false);
+      window.location.reload();
+    } catch (error: any) {
+      console.error("Error al guardar:", error);
+      toast({
+        title: "Error",
+        description: error?.message || "No se pudo actualizar el perfil.",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancel = () => {
+    setFullName(user.fullName || "");
+    setIsEditing(false);
+  };
+
   return (
     <div>
       <Card className="mb-4">
@@ -18,21 +55,94 @@ export function AccountPage({ user }: { user: User }) {
         </CardHeader>
         <CardContent className="p-0">
           <div className="space-y-0">
-            {!!user.email && (
+            <div className="px-6 py-4">
+              <div className="flex items-center justify-between">
+                <div className="text-muted-foreground text-sm font-medium">
+                  Correo electrónico
+                </div>
+              </div>
+              <div className="mt-1 text-sm sm:col-span-2 sm:mt-0">
+                {user.email}
+              </div>
+            </div>
+            <Separator />
+
+            <div className="px-6 py-4">
+              <div className="flex items-center justify-between">
+                <div className="text-muted-foreground text-sm font-medium">
+                  Nombre completo
+                </div>
+                {!isEditing && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsEditing(true)}
+                    className="h-6 px-2 text-xs"
+                  >
+                    <Edit3 className="size-3.5 mr-1" />
+                    Editar
+                  </Button>
+                )}
+              </div>
+              <div className="mt-1 text-sm sm:col-span-2 sm:mt-0">
+                {isEditing ? (
+                  <Input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    disabled={saving}
+                    className="w-full sm:w-60"
+                  />
+                ) : (
+                  user.fullName || "No configurado"
+                )}
+              </div>
+            </div>
+            
+            {isEditing && (
+              <Separator />
+            )}
+            
+            {isEditing && (
               <div className="px-6 py-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 sm:gap-4">
-                  <div className="text-muted-foreground text-sm font-medium">
-                    Correo electrónico
-                  </div>
-                  <div className="text-foreground mt-1 text-sm sm:col-span-2 sm:mt-0">
-                    {user.email}
-                  </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCancel}
+                    disabled={saving}
+                    className="gap-1.5"
+                  >
+                    <X className="size-4" />
+                    Cancelar
+                  </Button>
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={handleSave}
+                    disabled={saving || !fullName.trim()}
+                    className="gap-1.5"
+                  >
+                    {saving ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        Guardando...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="size-4" />
+                        Guardar cambios
+                      </>
+                    )}
+                  </Button>
                 </div>
               </div>
             )}
+            
+            <Separator />
+            
             {!!user.username && (
               <>
-                <Separator />
                 <div className="px-6 py-4">
                   <div className="grid grid-cols-1 sm:grid-cols-3 sm:gap-4">
                     <div className="text-muted-foreground text-sm font-medium">
@@ -40,21 +150,6 @@ export function AccountPage({ user }: { user: User }) {
                     </div>
                     <div className="text-foreground mt-1 text-sm sm:col-span-2 sm:mt-0">
                       {user.username}
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-            {!!user.fullName && (
-              <>
-                <Separator />
-                <div className="px-6 py-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 sm:gap-4">
-                    <div className="text-muted-foreground text-sm font-medium">
-                      Nombre completo
-                    </div>
-                    <div className="text-foreground mt-1 text-sm sm:col-span-2 sm:mt-0">
-                      {user.fullName}
                     </div>
                   </div>
                 </div>

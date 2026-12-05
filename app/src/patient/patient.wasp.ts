@@ -13,6 +13,8 @@ import {
 import {
   updateMyPatientProfile,
   requestPatientAppointment,
+  cancelMyAppointment,
+  rescheduleMyAppointment,
 } from "./actions" with { type: "ref" };
 import {
   listMisDependientes,
@@ -29,9 +31,14 @@ export const patientSpec: Spec = [
       "Cita",
       "User",
       "AuditLog",
-      "MedicoPatientAccess",
       "FamiliarDependiente",
     ],
+  }),
+  action(cancelMyAppointment, {
+    entities: ["SyntheticPatient", "Cita", "AuditLog"],
+  }),
+  action(rescheduleMyAppointment, {
+    entities: ["SyntheticPatient", "Cita", "User", "AuditLog"],
   }),
   action(manageFamiliarDependiente, {
     entities: ["SyntheticPatient", "FamiliarDependiente", "AuditLog"],
@@ -49,7 +56,7 @@ export const patientSpec: Spec = [
     entities: ["SyntheticPatient", "Cita", "User", "FamiliarDependiente"],
   }),
   query(getPatientClinicalHistory, {
-    entities: ["SyntheticPatient", "ClinicalNote", "Epicrisis", "User"],
+    entities: ["SyntheticPatient", "ClinicalNote", "Epicrisis", "Prescription", "User"],
   }),
   query(getMyLinkRequestStatus, {
     entities: ["PatientLinkRequest", "SyntheticPatient", "User"],
@@ -58,7 +65,7 @@ export const patientSpec: Spec = [
   route(
     "PatientDashboardRoute",
     "/patient/dashboard",
-    page(PatientDashboard),
+    page(PatientDashboard, { authRequired: true }),
   ),
   route(
     "PatientLinkRoute",

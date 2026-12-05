@@ -35,6 +35,7 @@ import {
 import { assertMedicoPatientAccess } from "./services/patientAccess";
 import { createAuditEntry } from "./services/audit";
 import { getAiProgress } from "./services/aiQueue";
+import { toAlertList } from "./services/fidelityAlerts";
 import {
   buildVoiceSummary,
   buildVoiceError,
@@ -281,11 +282,18 @@ type HistoryNote = {
   noteType: string;
   originalText: string;
   motivoConsulta: string | null;
+  notaClinica: string | null;
+  examenFisico: string | null;
   valoracionClinica: string | null;
+  planIndicaciones: string | null;
+  sectionsNotApplicable: Record<string, string> | null;
   addendumReason: string | null;
   createdAt: Date;
   author: PersonSummary;
   confirmedBy: PersonSummary | null;
+  cie11Code: string | null;
+  cie11Description: string | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
   childNotes: {
     id: string;
     status: string;
@@ -309,6 +317,9 @@ type HistoryEpicrisis = {
   createdAt: Date;
   author: PersonSummary;
   confirmedBy: PersonSummary | null;
+  cie11Code: string | null;
+  cie11Description: string | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
 };
 
 type GetPatientHistoryOutput = {
@@ -369,6 +380,9 @@ export const getPatientHistory: GetPatientHistory<
         responsibleProfessional: true,
         dateTime: true,
         createdAt: true,
+        cie11Code: true,
+        cie11Description: true,
+        alertasFidelidad: true,
         author: { select: authorSelect },
         confirmedBy: { select: authorSelect },
       },
@@ -376,8 +390,14 @@ export const getPatientHistory: GetPatientHistory<
   ]);
 
   return {
-    notes: notes as HistoryNote[],
-    epicrises: epicrises as HistoryEpicrisis[],
+    notes: notes.map((n) => ({
+      ...n,
+      alertasFidelidad: toAlertList(n.alertasFidelidad),
+    })) as HistoryNote[],
+    epicrises: epicrises.map((e) => ({
+      ...e,
+      alertasFidelidad: toAlertList(e.alertasFidelidad),
+    })) as HistoryEpicrisis[],
   };
 };
 
@@ -470,6 +490,7 @@ type ClinicalNoteDetail = {
   valoracionClinica: string | null;
   planIndicaciones: string | null;
   sectionsNotApplicable: Record<string, string> | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
   aiAssisted: boolean;
   unclassifiedContent: string | null;
   cie11Code: string | null;
@@ -534,6 +555,7 @@ export const getClinicalNote: GetClinicalNote<
 
   return {
     ...(note as unknown as ClinicalNoteDetail),
+    alertasFidelidad: toAlertList(note.alertasFidelidad),
     aiProgress: getAiProgress(noteId),
   };
 };
@@ -557,6 +579,7 @@ type EpicrisisDetail = {
   cie11Code: string | null;
   cie11Description: string | null;
   cie11Uri: string | null;
+  alertasFidelidad: string[]; // Alertas de fidelidad detectadas por la IA
   addendumReason: string | null;
   patientIdentification: string;
   reasonForAdmission: string | null;
@@ -572,8 +595,8 @@ type EpicrisisDetail = {
   createdAt: Date;
   author: PersonSummary;
   confirmedBy: PersonSummary | null;
-  parentEpicrisis: HistoryNote | null;
-  childEpicrises: HistoryNote[];
+  parentEpicrisis: EpicrisisDetail | null;
+  childEpicrises: EpicrisisDetail[];
   patient: {
     id: string;
     syntheticId: string;
@@ -617,7 +640,10 @@ export const getEpicrisis: GetEpicrisis<
 
   await assertMedicoPatientAccess(user.id, epicrisis.patientId);
 
-  return epicrisis as unknown as EpicrisisDetail;
+  return {
+    ...(epicrisis as unknown as EpicrisisDetail),
+    alertasFidelidad: toAlertList(epicrisis.alertasFidelidad),
+  };
 };
 
 // ---------------------------------------------------------------------------

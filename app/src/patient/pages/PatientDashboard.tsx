@@ -1,59 +1,54 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router";
-import { useQuery } from "wasp/client/operations";
-import { login } from "wasp/client/auth";
+import { useEffect, useState } from "react";
+import { Navigate, useNavigate } from "react-router";
+import { useAction, useQuery } from "wasp/client/operations";
 import {
+  cancelMyAppointment,
+  getActiveDoctorsForPatient,
   getPatientAppointments,
   getPatientClinicalHistory,
-  getActiveDoctorsForPatient,
 } from "wasp/client/operations";
+import { useRole } from "../../client/hooks/useRole";
+import { getRoleHomePath } from "../../client/roleHome";
+import { useConfirm } from "../../client/hooks/use-confirm";
+import { consumeAppointmentIntent } from "../appointmentIntent";
 import {
   PATIENT_ATTENTION_CATEGORIES,
   filterDoctorsByCategory,
 } from "../patientCategories";
-import { useRole } from "../../client/hooks/useRole";
-import { getRoleHomePath } from "../../client/roleHome";
-import { RoleGuard } from "../../client/components/RoleGuard";
-import { generateIcsFile, downloadIcsFile } from "../../shared/utils/icsGenerator";
+import { downloadIcsFile, generateIcsFile } from "../../shared/utils/icsGenerator";
 import { ClinicalCalendarView } from "../../clinical/components/ClinicalCalendarView";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../../client/components/ui/card";
+import { ClinicalDocumentsPanel } from "../../clinical/components/ClinicalDocumentViewer";
+import { STATUS_CONFIG, type AppointmentStatus } from "../../clinical/services/statusLabels";
+import { Card, CardContent, CardHeader, CardTitle } from "../../client/components/ui/card";
 import { Button } from "../../client/components/ui/button";
 import { Badge } from "../../client/components/ui/badge";
-import { StatusBadge } from "../../clinical/components/StatusBadge";
-import {
-  STATUS_CONFIG,
-  type AppointmentStatus,
-} from "../../clinical/services/statusLabels";
 import { toast } from "../../client/hooks/use-toast";
 import { AppFooterBar } from "../../client/components/AppFooterBar";
 import { PatientProfileModal } from "../components/PatientProfileModal";
-import { RequestAppointmentModal } from "../components/RequestAppointmentModal";
+import {
+  RequestAppointmentModal,
+  type RescheduleCitaTarget,
+} from "../components/RequestAppointmentModal";
 import { FamiliarDependientesPanel } from "../components/FamiliarDependientesPanel";
 import {
-  CalendarDays,
+  AlertCircle,
   CalendarClock,
+  CalendarDays,
   CalendarPlus,
   Clock,
   Download,
+  Edit3,
+  ExternalLink,
   FileText,
   HeartPulse,
-  Mic,
+  Home,
+  Pill,
+  RefreshCw,
   ShieldCheck,
-  Sparkles,
+  Stethoscope,
   UserRound,
   UsersRound,
-  Stethoscope,
-  ChevronRight,
-  AlertCircle,
-  ExternalLink,
-  Activity,
-  AlertTriangle,
-  Pill,
-  Calendar as CalendarIcon,
-  CheckCircle2,
-  PhoneCall,
-  Edit3,
-  MapPin,
+  XCircle,
 } from "lucide-react";
 
 export function PatientCitaBadge({
@@ -64,15 +59,21 @@ export function PatientCitaBadge({
   if (cita.status === "SCHEDULED") {
     if (!cita.secretaryId) {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30 shadow-sm" title="Solicitud recibida, en espera de validación">
-          <span className="size-1.5 rounded-full bg-amber-400 animate-pulse" />
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-500"
+          title="Solicitud recibida, en espera de validación"
+        >
+          <span className="size-1.5 animate-pulse rounded-full bg-amber-500" />
           Por confirmar
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-sm" title="Cita confirmada por secretaría">
-        <span className="size-1.5 rounded-full bg-emerald-400" />
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-500"
+        title="Cita confirmada por secretaría"
+      >
+        <span className="size-1.5 rounded-full bg-emerald-500" />
         Confirmada
       </span>
     );
@@ -80,8 +81,8 @@ export function PatientCitaBadge({
 
   if (cita.status === "IN_PROGRESS") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-wine-500/15 text-wine-400 border border-wine-500/30 animate-pulse shadow-sm">
-        <span className="size-1.5 rounded-full bg-wine-400" />
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-wine-500/30 bg-wine-500/15 px-2.5 py-0.5 text-xs font-medium text-wine-400">
+        <span className="size-1.5 animate-pulse rounded-full bg-wine-400" />
         {STATUS_CONFIG.IN_PROGRESS.label}
       </span>
     );
@@ -89,8 +90,7 @@ export function PatientCitaBadge({
 
   if (cita.status === "COMPLETED") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-emerald-500/10 text-emerald-400/90 border border-emerald-500/20 shadow-sm">
-        <span className="size-1.5 rounded-full bg-emerald-400/80" />
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-500">
         {STATUS_CONFIG.COMPLETED.label}
       </span>
     );
@@ -98,24 +98,14 @@ export function PatientCitaBadge({
 
   if (cita.status === "CANCELLED") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30 shadow-sm">
-        <span className="size-1.5 rounded-full bg-rose-400" />
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-500">
         {STATUS_CONFIG.CANCELLED.label}
       </span>
     );
   }
 
-  if (cita.status === "NO_SHOW") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-slate-500/15 text-slate-400 border border-slate-500/30 shadow-sm">
-        <span className="size-1.5 rounded-full bg-slate-400" />
-        {STATUS_CONFIG.NO_SHOW.label}
-      </span>
-    );
-  }
-
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-muted text-muted-foreground border border-outline-variant">
+    <span className="inline-flex items-center rounded-full border border-outline-variant bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
       {STATUS_CONFIG[cita.status as AppointmentStatus]?.label ?? cita.status}
     </span>
   );
@@ -127,263 +117,10 @@ function getGoogleCalendarUrl(cita: any, patientName: string) {
   const formatGDate = (d: Date) => d.toISOString().replace(/-|:|\.\d\d\d/g, "");
   const title = encodeURIComponent(`Cita Médica DoctorIA - ${patientName}`);
   const details = encodeURIComponent(
-    `Cita Médica en DoctorIA\nPaciente: ${patientName}\nMédico: ${cita.medico?.fullName || cita.medico?.email} (${cita.medico?.specialty || "Medicina General"})\nMotivo: ${cita.reason || "Consulta médica general"}\nEstado: ${cita.secretaryId ? "Confirmada" : "Por confirmar"}`
+    `Cita Médica en DoctorIA\nPaciente: ${patientName}\nMédico: ${cita.medico?.fullName || "Profesional asignado"} (${cita.medico?.specialty || "Medicina General"})\nMotivo: ${cita.reason || "Consulta médica general"}\nEstado: ${cita.secretaryId ? "Confirmada" : "Por confirmar"}`,
   );
   const location = encodeURIComponent("Consultorio DoctorIA");
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${formatGDate(start)}/${formatGDate(end)}&details=${details}&location=${location}`;
-}
-
-function PatientPublicWelcomeView() {
-  const navigate = useNavigate();
-  const [loadingRole, setLoadingRole] = useState<string | null>(null);
-
-  const handleQuickLogin = async (
-    roleKey: "paciente" | "medico" | "secretaria" | "admin",
-    email: string,
-    destination: string
-  ) => {
-    try {
-      setLoadingRole(roleKey);
-      await login({ email, password: "Doctoria2026!" });
-      toast({
-        title: "Sesión iniciada con éxito",
-        description: `Bienvenido a DoctorIA en el perfil de ${roleKey}.`,
-      });
-      navigate(destination);
-    } catch (err: any) {
-      navigate(`/login?email=${encodeURIComponent(email)}`);
-    } finally {
-      setLoadingRole(null);
-    }
-  };
-
-  return (
-    <div className="mx-auto max-w-5xl space-y-8 p-4 sm:p-6 lg:p-8 animate-in fade-in">
-      {/* Encabezado Principal */}
-      <div className="text-center space-y-3 max-w-2xl mx-auto pt-4">
-        <div className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-1 text-xs font-semibold text-primary shadow-sm">
-          <Stethoscope className="size-3.5" />
-          <span>DoctorIA · Portal de Salud & Consultorios</span>
-        </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
-          Portal Clínico & de Pacientes
-        </h1>
-        <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-          Selecciona tu rol para acceder al sistema. Puedes ingresar directamente con un perfil de demostración o con tus credenciales.
-        </p>
-      </div>
-
-      {/* Grid de Selección de Roles */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl mx-auto">
-        {/* Rol Paciente */}
-        <Card className="border-primary/40 bg-surface/80 hover:border-primary hover:shadow-lg transition-all flex flex-col justify-between">
-          <CardHeader className="p-6 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="size-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center border border-primary/30 shrink-0">
-                <UserRound className="size-5" />
-              </div>
-              <div>
-                <CardTitle className="text-base font-bold text-foreground">
-                  Portal del Paciente
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Historial médico, recetas, citas y directorio de especialistas
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="p-6 pt-0 space-y-3">
-            <Button
-              className="w-full gap-2 text-xs bg-primary text-primary-foreground hover:bg-primary/90 font-semibold h-10 shadow-sm"
-              disabled={Boolean(loadingRole)}
-              onClick={() =>
-                handleQuickLogin(
-                  "paciente",
-                  "paciente1@doctoria.com",
-                  "/patient/dashboard"
-                )
-              }
-            >
-              {loadingRole === "paciente" ? (
-                "Ingresando..."
-              ) : (
-                <>
-                  <Sparkles className="size-4" />
-                  Ingresar como Paciente (Demo)
-                </>
-              )}
-            </Button>
-            <div className="flex items-center justify-between text-xs pt-1 px-1">
-              <Link
-                to="/login"
-                className="text-primary hover:underline font-medium"
-              >
-                Iniciar con mi cuenta
-              </Link>
-              <Link
-                to="/signup"
-                className="text-muted-foreground hover:text-foreground"
-              >
-                Crear cuenta nueva
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Rol Médico */}
-        <Card className="border-outline-variant bg-surface/80 hover:border-primary/60 hover:shadow-lg transition-all flex flex-col justify-between">
-          <CardHeader className="p-6 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="size-11 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/30 shrink-0">
-                <Stethoscope className="size-5" />
-              </div>
-              <div>
-                <CardTitle className="text-base font-bold text-foreground">
-                  Profesional Médico
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Consulta externa, notas SOAP guiadas con IA y epicrisis
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="p-6 pt-0 space-y-3">
-            <Button
-              variant="outline"
-              className="w-full gap-2 text-xs border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/15 font-semibold h-10"
-              disabled={Boolean(loadingRole)}
-              onClick={() =>
-                handleQuickLogin(
-                  "medico",
-                  "medico1@doctoria.com",
-                  "/clinical/patients"
-                )
-              }
-            >
-              {loadingRole === "medico" ? (
-                "Ingresando..."
-              ) : (
-                <>
-                  <CheckCircle2 className="size-4" />
-                  Ingresar como Médico (Demo)
-                </>
-              )}
-            </Button>
-            <div className="flex items-center justify-center text-xs pt-1">
-              <Link
-                to="/login"
-                className="text-muted-foreground hover:text-primary transition-colors"
-              >
-                Acceso con credenciales médicas
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Rol Secretaria */}
-        <Card className="border-outline-variant bg-surface/80 hover:border-primary/60 hover:shadow-lg transition-all flex flex-col justify-between">
-          <CardHeader className="p-6 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="size-11 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0">
-                <CalendarClock className="size-5" />
-              </div>
-              <div>
-                <CardTitle className="text-base font-bold text-foreground">
-                  Secretaría / Recepción
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Agenda médica, asignación de turnos y pre-reservas
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="p-6 pt-0 space-y-3">
-            <Button
-              variant="outline"
-              className="w-full gap-2 text-xs border-amber-500/40 text-amber-300 hover:bg-amber-500/15 font-semibold h-10"
-              disabled={Boolean(loadingRole)}
-              onClick={() =>
-                handleQuickLogin(
-                  "secretaria",
-                  "secretaria@doctoria.com",
-                  "/clinical/agenda"
-                )
-              }
-            >
-              {loadingRole === "secretaria" ? (
-                "Ingresando..."
-              ) : (
-                <>
-                  <CalendarDays className="size-4" />
-                  Ingresar como Secretaria (Demo)
-                </>
-              )}
-            </Button>
-            <div className="flex items-center justify-center text-xs pt-1">
-              <Link
-                to="/login"
-                className="text-muted-foreground hover:text-primary transition-colors"
-              >
-                Acceso a recepción clínica
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Rol Administrador */}
-        <Card className="border-outline-variant bg-surface/80 hover:border-primary/60 hover:shadow-lg transition-all flex flex-col justify-between">
-          <CardHeader className="p-6 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="size-11 rounded-xl bg-wine-500/10 text-wine-300 flex items-center justify-center border border-wine-500/30 shrink-0">
-                <ShieldCheck className="size-5" />
-              </div>
-              <div>
-                <CardTitle className="text-base font-bold text-foreground">
-                  Administración del Sistema
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Auditoría completa, trazabilidad y gestión institucional
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="p-6 pt-0 space-y-3">
-            <Button
-              variant="outline"
-              className="w-full gap-2 text-xs border-wine-500/40 text-wine-300 hover:bg-wine-500/15 font-semibold h-10"
-              disabled={Boolean(loadingRole)}
-              onClick={() =>
-                handleQuickLogin(
-                  "admin",
-                  "admin@doctoria.com",
-                  "/clinical/admin"
-                )
-              }
-            >
-              {loadingRole === "admin" ? (
-                "Ingresando..."
-              ) : (
-                <>
-                  <ShieldCheck className="size-4" />
-                  Ingresar como Administrador (Demo)
-                </>
-              )}
-            </Button>
-            <div className="flex items-center justify-center text-xs pt-1">
-              <Link
-                to="/login"
-                className="text-muted-foreground hover:text-primary transition-colors"
-              >
-                Panel de control y auditoría
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <AppFooterBar className="mt-8" />
-    </div>
-  );
 }
 
 export function PatientDashboard() {
@@ -392,63 +129,59 @@ export function PatientDashboard() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-4xl p-12 text-center text-sm text-muted-foreground flex items-center justify-center gap-2">
+      <div className="mx-auto flex max-w-4xl items-center justify-center gap-2 p-12 text-sm text-muted-foreground">
         <span className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        Cargando portal...
+        Cargando tu portal…
       </div>
     );
   }
 
-  // Si no hay sesión iniciada, se muestra directamente el selector de roles para entrar sin bloqueo
   if (!isAuthenticated || !user) {
-    return <PatientPublicWelcomeView />;
+    return <Navigate to="/login" replace />;
   }
 
-  // Si está autenticado pero con otro rol (ej: médico, secretaria o admin), avisar con banner de acceso
   if (role && role !== "paciente") {
     return (
-      <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6 lg:p-8">
-        <div className="rounded-xl border border-primary/40 bg-primary/10 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm">
-          <div className="flex items-center gap-3 text-xs">
-            <span className="size-2 rounded-full bg-primary animate-pulse shrink-0" />
-            <p className="text-foreground">
-              Estás conectado con el perfil de <strong className="capitalize text-primary">{role}</strong>. Puedes visualizar el portal de paciente o regresar a tu área de trabajo.
+      <div className="mx-auto max-w-lg p-6">
+        <Card className="border-outline-variant bg-surface">
+          <CardContent className="space-y-4 p-6 text-center">
+            <p className="text-sm text-foreground">
+              Tu sesión corresponde al perfil{" "}
+              <strong className="capitalize text-primary">{role}</strong>.
             </p>
-          </div>
-          <Button
-            size="sm"
-            onClick={() => navigate(getRoleHomePath(role))}
-            className="text-xs shrink-0"
-          >
-            Ir a mi panel ({role})
-          </Button>
-        </div>
-        <PatientDashboardContent />
+            <Button onClick={() => navigate(getRoleHomePath(role))}>
+              Ir a mi panel ({role})
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
+  }
+
+  if (!role) {
+    return <Navigate to="/pending-activation" replace />;
   }
 
   return <PatientDashboardContent />;
 }
 
-type PatientTab =
-  | "resumen"
-  | "especialistas"
-  | "citas"
-  | "dependientes"
-  | "historial"
-  | "epicrisis";
+type PatientTab = "inicio" | "citas" | "historial" | "familia";
 
 function PatientDashboardContent() {
   const navigate = useNavigate();
   const { user } = useRole();
-  const [activeTab, setActiveTab] = useState<PatientTab>("resumen");
+  const { confirm, ConfirmDialog } = useConfirm();
+
+  const [activeTab, setActiveTab] = useState<PatientTab>("inicio");
   const [citasViewMode, setCitasViewMode] = useState<"list" | "calendar">("list");
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showRequestAppointmentModal, setShowRequestAppointmentModal] = useState(false);
-  const [selectedDoctorForModal, setSelectedDoctorForModal] = useState<string | undefined>(undefined);
+  const [showAppointmentModal, setShowAppointmentModal] = useState(false);
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string | undefined>(undefined);
+  const [defaultCategory, setDefaultCategory] = useState<string | undefined>(undefined);
+  const [rescheduleCita, setRescheduleCita] = useState<RescheduleCitaTarget | null>(null);
   const [doctorCategoryFilter, setDoctorCategoryFilter] = useState("all");
   const [isFirstTimeOnboarding, setIsFirstTimeOnboarding] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const {
     data: apptData,
@@ -462,65 +195,70 @@ function PatientDashboardContent() {
     refetch: refetchHistory,
   } = useQuery(getPatientClinicalHistory, {}, { enabled: Boolean(user) });
 
-  const { data: doctorsData, isLoading: loadingDoctors } = useQuery(
+  const { data: doctorsData } = useQuery(
     getActiveDoctorsForPatient,
     {},
     { enabled: Boolean(user) },
   );
 
+  const cancelCitaFn = useAction(cancelMyAppointment);
+
   const dataAppts = apptData as any;
   const dataHistory = historyData as any;
   const patient = dataAppts?.patient;
-  const citas = dataAppts?.citas || [];
-  const notes = dataHistory?.notes || [];
-  const epicrises = dataHistory?.epicrises || [];
+  const citas: any[] = dataAppts?.citas || [];
+  const notes: any[] = dataHistory?.notes || [];
+  const epicrises: any[] = dataHistory?.epicrises || [];
+  const prescriptions: any[] = dataHistory?.prescriptions || [];
   const activeDoctors: any[] = Array.isArray(doctorsData) ? doctorsData : [];
   const filteredDoctors = filterDoctorsByCategory(activeDoctors, doctorCategoryFilter);
 
-  // Detección automática de primer ingreso o datos pendientes al vincular cuenta (Hook en el nivel superior)
   useEffect(() => {
-    if (patient) {
-      const isPlaceholderName =
-        !patient.firstName ||
-        patient.firstName.includes("@") ||
-        patient.firstName === "Paciente" ||
-        patient.lastName?.startsWith("PAC-");
-      const isMissingContact = !patient.phone || !patient.address;
-      const seenKey = `patient_onboarding_prompted_${patient.id}`;
-      const alreadyPrompted = sessionStorage.getItem(seenKey);
+    if (!patient) return;
 
-      if ((isPlaceholderName || isMissingContact) && !alreadyPrompted) {
-        setIsFirstTimeOnboarding(true);
-        setShowProfileModal(true);
-        sessionStorage.setItem(seenKey, "true");
-      }
+    const isPlaceholderName =
+      !patient.firstName ||
+      patient.firstName.includes("@") ||
+      patient.firstName === "Paciente" ||
+      patient.lastName?.startsWith("PAC-");
+    const isMissingContact = !patient.phone || !patient.address;
+    const seenKey = `patient_onboarding_prompted_${patient.id}`;
+
+    if ((isPlaceholderName || isMissingContact) && !sessionStorage.getItem(seenKey)) {
+      setIsFirstTimeOnboarding(true);
+      setShowProfileModal(true);
+      sessionStorage.setItem(seenKey, "true");
+      return;
+    }
+
+    const intent = consumeAppointmentIntent();
+    if (intent) {
+      setDefaultCategory(intent.categoryId);
+      setRescheduleCita(null);
+      setShowAppointmentModal(true);
     }
   }, [patient]);
 
   if (loadingAppts || loadingHistory) {
     return (
-      <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
-        <div className="flex items-center justify-center p-12 text-sm text-muted-foreground gap-3">
-          <span className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          Cargando tu portal de paciente...
-        </div>
+      <div className="mx-auto flex max-w-4xl items-center justify-center gap-2 p-12 text-sm text-muted-foreground">
+        <span className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        Cargando tu historial y citas…
       </div>
     );
   }
 
   if (dataAppts && !dataAppts.linked) {
     return (
-      <div className="mx-auto max-w-xl p-6 text-center">
-        <Card className="border-outline-variant bg-surface/90 shadow-xl">
-          <CardContent className="p-8 space-y-4">
-            <AlertCircle className="size-12 text-primary mx-auto" />
-            <h2 className="text-xl font-bold text-foreground">Sin Perfil Vinculado</h2>
-            <p className="text-sm text-muted-foreground">
-              Aún no has vinculado tu código de paciente. Solicita la vinculación con tu documento de identidad para ver tus citas y registros.
+      <div className="mx-auto max-w-md p-6 text-center">
+        <Card className="border-outline-variant bg-surface">
+          <CardContent className="space-y-4 p-8">
+            <AlertCircle className="mx-auto size-10 text-primary" />
+            <h2 className="text-lg font-semibold text-foreground">Sin ficha vinculada</h2>
+            <p className="text-xs text-muted-foreground">
+              Vincula tu documento de identidad para acceder a tus citas, recetas e historial clínico.
             </p>
-            <Button onClick={() => navigate("/patient/link")}>
-              Vincular Ficha de Paciente
-            </Button>
+            <Button onClick={() => navigate("/patient/link")}>Vincular ficha</Button>
           </CardContent>
         </Card>
       </div>
@@ -532,12 +270,68 @@ function PatientDashboardContent() {
       ? "Paciente"
       : `${patient?.firstName || ""} ${patient?.lastName || ""}`.trim() || "Paciente";
 
-  const now = new Date();
+  const nowMs = Date.now();
   const upcomingCita = citas.find(
-    (c: any) =>
+    (c) =>
       (c.status === "SCHEDULED" || c.status === "IN_PROGRESS") &&
-      new Date(c.scheduledAt).getTime() >= now.getTime() - 3600000,
+      new Date(c.scheduledAt).getTime() >= nowMs - 3_600_000,
   );
+
+  const canManageCita = (c: any) =>
+    c.status === "SCHEDULED" && new Date(c.scheduledAt).getTime() > Date.now();
+
+  const openNewAppointment = (medicoId?: string) => {
+    setRescheduleCita(null);
+    setSelectedDoctorId(medicoId);
+    setDefaultCategory(undefined);
+    setShowAppointmentModal(true);
+  };
+
+  const openReschedule = (c: any) => {
+    setSelectedDoctorId(undefined);
+    setDefaultCategory(undefined);
+    setRescheduleCita({
+      id: c.id,
+      medicoId: c.medico?.id || c.medicoId,
+      medicoName: c.medico?.fullName || "Médico asignado",
+      specialty: c.medico?.specialty,
+      durationMinutes: c.durationMinutes,
+    });
+    setShowAppointmentModal(true);
+  };
+
+  const handleCancelCita = async (c: any) => {
+    const fecha = new Date(c.scheduledAt).toLocaleString("es-ES", {
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const ok = await confirm({
+      title: "¿Cancelar esta cita?",
+      description: `Se liberará el turno del ${fecha} con ${c.medico?.fullName || "el profesional"}.`,
+      confirmText: "Sí, cancelar cita",
+      cancelText: "Mantener cita",
+      variant: "destructive",
+    });
+    if (!ok) return;
+
+    setCancellingId(c.id);
+    try {
+      await cancelCitaFn({ citaId: c.id });
+      toast({ title: "Cita cancelada" });
+      await refetchAppts();
+    } catch (err: any) {
+      toast({
+        title: "No se pudo cancelar",
+        description: err?.message ?? "Intenta nuevamente.",
+        variant: "destructive",
+      });
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const handleExportIcs = (cita: any) => {
     const start = new Date(cita.scheduledAt);
@@ -555,45 +349,49 @@ function PatientDashboardContent() {
     const dateStr = start.toISOString().split("T")[0];
     downloadIcsFile(`Cita_DoctorIA_${patient?.syntheticId}_${dateStr}`, ics);
     toast({
-      title: "📅 Calendario (.ics) Descargado",
-      description: "Puedes importar este archivo en Google Calendar, Apple Calendar u Outlook.",
+      title: "Calendario (.ics) descargado",
+      description: "Puedes importarlo en Google Calendar, Apple Calendar u Outlook.",
     });
   };
 
+  const tabs: { id: PatientTab; label: string; icon: typeof Home; count?: number }[] = [
+    { id: "inicio", label: "Inicio", icon: Home },
+    { id: "citas", label: "Citas", icon: CalendarDays, count: citas.length },
+    {
+      id: "historial",
+      label: "Historial y Recetas",
+      icon: FileText,
+      count: notes.length + prescriptions.length + epicrises.length,
+    },
+    { id: "familia", label: "Familia y Médicos", icon: UsersRound },
+  ];
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
-      {/* Header del Paciente */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-outline-variant/60 pb-5">
+    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+      {/* Cabecera minimalista */}
+      <header className="flex flex-col gap-3 border-b border-outline-variant/60 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
               Hola, {displayName}
             </h1>
-            <Badge variant="outline" className="font-mono text-xs text-primary border-primary/40 bg-primary/5 px-2.5 py-0.5">
-              {patient?.syntheticId}
-            </Badge>
-            {patient?.documento && (
-              <Badge className="text-xs bg-surface border border-outline-variant text-muted-foreground">
-                {patient.tipoDocumento || "CI"}: {patient.documento}
+            {patient?.syntheticId && (
+              <Badge variant="outline" className="font-mono text-[11px] text-primary">
+                {patient.syntheticId}
               </Badge>
             )}
           </div>
-          <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
-            <ShieldCheck className="size-3.5 text-emerald-400" />
-            Portal de Paciente · Historial clínico confidencial y citas confirmadas
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <ShieldCheck className="size-3.5 text-emerald-500" />
+            Portal personal · Historial y citas confirmadas
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <Button
-            size="sm"
-            onClick={() => setShowRequestAppointmentModal(true)}
-            className="gap-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
-          >
+        <div className="flex items-center gap-2">
+          <Button size="sm" onClick={() => openNewAppointment()} className="gap-1.5 text-xs">
             <CalendarPlus className="size-3.5" />
-            Solicitar Cita Médica
+            Solicitar cita
           </Button>
-
           <Button
             variant="outline"
             size="sm"
@@ -601,178 +399,49 @@ function PatientDashboardContent() {
               setIsFirstTimeOnboarding(false);
               setShowProfileModal(true);
             }}
-            className="gap-1.5 text-xs border-primary/40 text-primary hover:bg-primary/10"
+            className="gap-1.5 text-xs"
           >
             <Edit3 className="size-3.5" />
-            Actualizar mis datos
+            Mi ficha
           </Button>
-
-          <a
-            href="https://calendar.google.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-container transition-colors shadow-sm"
-          >
-            <ExternalLink className="size-3.5" />
-            Google Calendar
-          </a>
         </div>
-      </div>
+      </header>
 
-      {/* Tarjeta de Ficha de Salud Rápida */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="border-outline-variant bg-surface/60 shadow-sm p-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
-              <CalendarClock className="size-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Citas</p>
-              <p className="text-sm font-bold text-foreground truncate">{citas.length} registradas</p>
-            </div>
-          </div>
-        </Card>
+      {/* Navegación limpia */}
+      <nav aria-label="Secciones del paciente" className="flex flex-wrap gap-1 rounded-xl border border-outline-variant bg-surface-container/50 p-1">
+        {tabs.map(({ id, label, icon: Icon, count }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="size-3.5" />
+              <span>{label}</span>
+              {typeof count === "number" && count > 0 && (
+                <span className={`font-mono text-[10px] ${active ? "opacity-90" : "opacity-60"}`}>
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
 
-        <Card className="border-outline-variant bg-surface/60 shadow-sm p-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 shrink-0">
-              <FileText className="size-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Consultas</p>
-              <p className="text-sm font-bold text-foreground truncate">
-                {notes.length > 0
-                  ? `${notes.length} confirmada${notes.length > 1 ? "s" : ""}`
-                  : `${citas.filter((c: any) => c.status === "COMPLETED").length} realizada${citas.filter((c: any) => c.status === "COMPLETED").length !== 1 ? "s" : ""}`}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="border-outline-variant bg-surface/60 shadow-sm p-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 shrink-0">
-              <AlertTriangle className="size-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Alergias</p>
-              <p className="text-xs font-medium text-foreground truncate" title={patient?.allergies || "Ninguna registrada"}>
-                {patient?.allergies ? patient.allergies : "Ninguna"}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="border-outline-variant bg-surface/60 shadow-sm p-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-wine-500/10 text-wine-300 shrink-0">
-              <HeartPulse className="size-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Epicrisis</p>
-              <p className="text-sm font-bold text-foreground truncate">{epicrises.length} emitidas</p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      {/* Navegación por Pestañas del Portal */}
-      <div className="flex flex-wrap gap-1 rounded-lg border border-outline-variant bg-surface-container/60 p-1 text-xs">
-        <button
-          type="button"
-          onClick={() => setActiveTab("resumen")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-all ${
-            activeTab === "resumen"
-              ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Activity className="size-4" />
-          Resumen de Salud
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("especialistas")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-all ${
-            activeTab === "especialistas"
-              ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Stethoscope className="size-4" />
-          Especialistas de Turno ({activeDoctors.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("citas")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-all ${
-            activeTab === "citas"
-              ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <CalendarDays className="size-4" />
-          Mis Citas ({citas.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("dependientes")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-all ${
-            activeTab === "dependientes"
-              ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <UsersRound className="size-4" />
-          Dependientes
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("historial")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-all ${
-            activeTab === "historial"
-              ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <FileText className="size-4" />
-          Consultas & Recetas ({notes.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("epicrisis")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-all ${
-            activeTab === "epicrisis"
-              ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <HeartPulse className="size-4" />
-          Epicrisis y Altas ({epicrises.length})
-        </button>
-      </div>
-
-      {/* CONTENIDO DE PESTAÑA: RESUMEN DE SALUD */}
-      {activeTab === "resumen" && (
-        <div className="space-y-6 animate-in fade-in">
+      {/* TAB 1: INICIO */}
+      {activeTab === "inicio" && (
+        <div className="space-y-5 animate-in fade-in">
           {(!patient?.phone || !patient?.address || !patient?.bloodType) && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 backdrop-blur-sm">
-              <div className="flex items-center gap-3 text-xs">
-                <AlertTriangle className="size-5 text-amber-400 shrink-0" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold text-foreground">
-                    Ficha de paciente pendiente de completar
-                  </p>
-                  <p className="text-muted-foreground">
-                    Por favor registra tu teléfono, dirección domiciliaria y grupo sanguíneo para la atención clínica.
-                  </p>
-                </div>
-              </div>
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+              <p className="text-xs text-foreground">
+                Completa tu teléfono, dirección y grupo sanguíneo para agilizar tu atención.
+              </p>
               <Button
                 size="sm"
                 variant="outline"
@@ -780,186 +449,179 @@ function PatientDashboardContent() {
                   setIsFirstTimeOnboarding(false);
                   setShowProfileModal(true);
                 }}
-                className="text-xs shrink-0 border-amber-500/40 text-amber-300 hover:bg-amber-500/20 w-full sm:w-auto"
+                className="shrink-0 text-xs"
               >
-                Completar mis datos
+                Completar datos
               </Button>
             </div>
           )}
 
-          {/* Próxima Cita */}
+          {/* Próxima cita */}
           {upcomingCita ? (
-            <Card className="border-primary/40 bg-gradient-to-br from-primary/10 to-surface shadow-md">
-              <CardHeader className="pb-2 border-b border-primary/20">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2 text-sm font-bold text-primary">
-                    <CalendarClock className="size-4" />
-                    {upcomingCita.status === "SCHEDULED" && !upcomingCita.secretaryId
-                      ? "Solicitud de Cita Médica (Por confirmar)"
-                      : "Próxima Cita Médica Confirmada"}
-                  </CardTitle>
-                  <PatientCitaBadge cita={upcomingCita} />
-                </div>
+            <Card className="border-primary/30 bg-surface">
+              <CardHeader className="flex flex-row items-center justify-between border-b border-outline-variant/50 pb-3">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                  <CalendarClock className="size-4 text-primary" />
+                  Próxima cita
+                </CardTitle>
+                <PatientCitaBadge cita={upcomingCita} />
               </CardHeader>
-              <CardContent className="p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                <div className="space-y-1.5">
-                  <p className="text-base sm:text-lg font-bold text-foreground capitalize">
+              <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+                <div className="space-y-1">
+                  <p className="text-base font-semibold capitalize text-foreground">
                     {new Date(upcomingCita.scheduledAt).toLocaleDateString("es-ES", {
                       weekday: "long",
                       day: "numeric",
                       month: "long",
-                      year: "numeric",
                     })}
                   </p>
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                  <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
                       <Clock className="size-3.5 text-primary" />
                       {new Date(upcomingCita.scheduledAt).toLocaleTimeString("es-ES", {
                         hour: "2-digit",
                         minute: "2-digit",
-                      })}{" "}
-                      ({upcomingCita.durationMinutes || 30} min)
+                      })}
                     </span>
                     <span>·</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Stethoscope className="size-3.5 text-primary" />
-                      {upcomingCita.medico?.fullName || "Médico Asignado"} ({upcomingCita.medico?.specialty || "Medicina General"})
+                    <span>
+                      {upcomingCita.medico?.fullName || "Médico asignado"}
+                      {upcomingCita.medico?.specialty ? ` (${upcomingCita.medico.specialty})` : ""}
                     </span>
-                  </div>
+                  </p>
                   {upcomingCita.reason && (
-                    <p className="text-xs text-muted-foreground pt-1">
-                      Motivo: <span className="text-foreground font-medium">{upcomingCita.reason}</span>
-                    </p>
+                    <p className="text-xs text-muted-foreground">Motivo: {upcomingCita.reason}</p>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  {canManageCita(upcomingCita) && (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1 text-xs"
+                        onClick={() => openReschedule(upcomingCita)}
+                      >
+                        <RefreshCw className="size-3.5" />
+                        Reprogramar
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={cancellingId === upcomingCita.id}
+                        className="h-8 gap-1 text-xs text-destructive hover:text-destructive"
+                        onClick={() => handleCancelCita(upcomingCita)}
+                      >
+                        <XCircle className="size-3.5" />
+                        Cancelar
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1 text-xs"
+                    onClick={() => handleExportIcs(upcomingCita)}
+                  >
+                    <Download className="size-3.5" />
+                    .ics
+                  </Button>
                   <a
                     href={getGoogleCalendarUrl(upcomingCita, displayName)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90 px-3 py-2 rounded-lg font-medium shadow-sm transition-colors"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-outline-variant px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                   >
-                    <ExternalLink className="size-3.5" />
-                    Google Calendar
+                    <ExternalLink className="size-3" />
+                    Calendar
                   </a>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 border-outline-variant hover:bg-surface-container text-xs h-9"
-                    onClick={() => handleExportIcs(upcomingCita)}
-                  >
-                    <Download className="size-3.5" />
-                    Descargar .ics
-                  </Button>
                 </div>
               </CardContent>
             </Card>
           ) : (
-            <Card className="border-outline-variant bg-surface/50">
-              <CardContent className="p-6 text-center space-y-2">
-                <CalendarDays className="size-8 text-muted-foreground/60 mx-auto mb-1" />
-                <p className="text-sm font-semibold text-foreground">No tienes citas médicas pendientes</p>
-                <p className="text-xs text-muted-foreground">
-                  Comunícate con recepción o solicita tu próxima consulta seleccionando tu médico y horario.
-                </p>
-                <div className="pt-2">
-                  <Button
-                    size="sm"
-                    onClick={() => setShowRequestAppointmentModal(true)}
-                    className="gap-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
-                  >
-                    <CalendarPlus className="size-3.5" />
-                    Solicitar Cita Médica
-                  </Button>
+            <Card className="border-outline-variant bg-surface/60">
+              <CardContent className="flex flex-col items-center justify-between gap-3 p-6 text-center sm:flex-row sm:text-left">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">Sin citas próximas</p>
+                  <p className="text-xs text-muted-foreground">
+                    Agenda una consulta eligiendo especialista y horario disponible.
+                  </p>
                 </div>
+                <Button size="sm" onClick={() => openNewAppointment()} className="gap-1.5 text-xs">
+                  <CalendarPlus className="size-3.5" />
+                  Solicitar cita
+                </Button>
               </CardContent>
             </Card>
           )}
 
-          {/* Últimas Indicaciones y Notas Clínicas */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card className="border-outline-variant shadow-sm">
-              <CardHeader className="border-b border-outline-variant/60 bg-surface-container/40 pb-3">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          {/* Resumen clínico esencial en 2 columnas limpias */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Card className="border-outline-variant bg-surface">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
                   <Pill className="size-4 text-primary" />
-                  Últimas Indicaciones Médicas
+                  Última receta / indicaciones
                 </CardTitle>
+                {(prescriptions.length > 0 || notes.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("historial")}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Ver todo
+                  </button>
+                )}
               </CardHeader>
-              <CardContent className="p-4 space-y-3">
-                {notes.length === 0 || !notes[0]?.planIndicaciones ? (
-                  <p className="text-xs text-muted-foreground py-4 text-center">
-                    Sin indicaciones médicas recientes.
+              <CardContent className="space-y-2 text-xs">
+                {prescriptions.length > 0 ? (
+                  prescriptions.slice(0, 3).map((p) => (
+                    <div
+                      key={p.id}
+                      className="rounded-lg border border-outline-variant/50 bg-surface-container/40 px-3 py-2"
+                    >
+                      <p className="font-semibold text-foreground">{p.medicationName}</p>
+                      <p className="text-muted-foreground">
+                        {[p.dose, p.frequency, p.duration].filter(Boolean).join(" · ") || p.instructions || "Según indicación médica"}
+                      </p>
+                    </div>
+                  ))
+                ) : notes[0]?.planIndicaciones ? (
+                  <p className="whitespace-pre-wrap rounded-lg bg-surface-container/40 p-3 text-foreground">
+                    {notes[0].planIndicaciones}
                   </p>
                 ) : (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        Dr(a). {notes[0]?.author?.fullName || "Médico Tratante"}
-                      </span>
-                      <span>
-                        {new Date(notes[0]?.confirmedAt || notes[0]?.createdAt).toLocaleDateString("es-ES")}
-                      </span>
-                    </div>
-                    <div className="rounded-lg bg-surface-container/60 border border-outline-variant/40 p-3 text-xs leading-relaxed text-foreground whitespace-pre-wrap font-sans">
-                      {notes[0].planIndicaciones}
-                    </div>
-                  </div>
+                  <p className="py-2 text-muted-foreground">Sin recetas ni indicaciones recientes.</p>
                 )}
               </CardContent>
             </Card>
 
-            <Card className="border-outline-variant shadow-sm">
-              <CardHeader className="border-b border-outline-variant/60 bg-surface-container/40 pb-3">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Card className="border-outline-variant bg-surface">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
                   <UserRound className="size-4 text-primary" />
-                  Datos Clínicos de Emergencia
+                  Datos clave de atención
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-4 space-y-2 text-xs">
-                <div className="flex justify-between py-1 border-b border-outline-variant/40">
-                  <span className="text-muted-foreground">Contacto de Emergencia:</span>
-                  <span className="font-semibold text-foreground">
-                    {patient?.emergencyName || "No registrado"} {patient?.emergencyPhone ? `(${patient.emergencyPhone})` : ""}
-                  </span>
+              <CardContent className="space-y-2 text-xs">
+                <div className="flex justify-between border-b border-outline-variant/40 py-1">
+                  <span className="text-muted-foreground">Alergias</span>
+                  <span className="font-medium text-foreground">{patient?.allergies || "Ninguna registrada"}</span>
                 </div>
-                <div className="flex justify-between py-1 border-b border-outline-variant/40">
-                  <span className="text-muted-foreground">Seguro Médico:</span>
-                  <span className="font-medium text-foreground">{patient?.insurance || "Particular / Ninguno"}</span>
+                <div className="flex justify-between border-b border-outline-variant/40 py-1">
+                  <span className="text-muted-foreground">Grupo sanguíneo</span>
+                  <span className="font-mono font-semibold text-primary">{patient?.bloodType || "—"}</span>
                 </div>
-                <div className="flex justify-between py-1 border-b border-outline-variant/40">
-                  <span className="text-muted-foreground">Teléfono de Contacto:</span>
-                  <span className="font-medium text-foreground">{patient?.phone || "No registrado"}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-outline-variant/40">
-                  <span className="text-muted-foreground">Dirección:</span>
-                  <span className="font-medium text-foreground truncate max-w-[200px]" title={patient?.address || ""}>
-                    {patient?.address || "No registrada"}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-outline-variant/40">
-                  <span className="text-muted-foreground">Grupo Sanguíneo:</span>
-                  <span className="font-mono font-bold text-primary">{patient?.bloodType || "No registrado"}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-outline-variant/40">
-                  <span className="text-muted-foreground">Etnia:</span>
-                  <span className="font-medium text-foreground">{patient?.ethnicity || "No registrada"}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-outline-variant/40">
-                  <span className="text-muted-foreground">Talla / Peso:</span>
-                  <span className="font-medium text-foreground font-mono">
-                    {patient?.heightCm ? `${patient.heightCm} cm` : "—"} · {patient?.weightKg ? `${patient.weightKg} kg` : "—"}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-outline-variant/40">
-                  <span className="text-muted-foreground">Fecha de Nacimiento:</span>
+                <div className="flex justify-between border-b border-outline-variant/40 py-1">
+                  <span className="text-muted-foreground">Contacto de emergencia</span>
                   <span className="font-medium text-foreground">
-                    {patient?.birthDate ? new Date(patient.birthDate).toLocaleDateString("es-ES") : "No registrada"}
+                    {patient?.emergencyName || "—"} {patient?.emergencyPhone ? `(${patient.emergencyPhone})` : ""}
                   </span>
                 </div>
                 <div className="flex justify-between py-1">
-                  <span className="text-muted-foreground">Alergias Conocidas:</span>
-                  <span className="font-medium text-amber-400">{patient?.allergies || "Ninguna"}</span>
+                  <span className="text-muted-foreground">Teléfono</span>
+                  <span className="font-medium text-foreground">{patient?.phone || "—"}</span>
                 </div>
               </CardContent>
             </Card>
@@ -967,189 +629,36 @@ function PatientDashboardContent() {
         </div>
       )}
 
-      {/* CONTENIDO DE PESTAÑA: ESPECIALISTAS Y MÉDICOS DE TURNO */}
-      {activeTab === "especialistas" && (
-        <div className="space-y-6 animate-in fade-in">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-outline-variant/60 pb-4">
-            <div>
-              <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-                <Stethoscope className="size-5 text-primary" />
-                Directorio de Especialistas y Médicos de Turno
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Consulta los profesionales disponibles según tu necesidad de atención y agenda directamente.
-              </p>
-            </div>
-            <Button
-              size="sm"
-              onClick={() => {
-                setSelectedDoctorForModal(undefined);
-                setShowRequestAppointmentModal(true);
-              }}
-              className="gap-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90 shrink-0"
-            >
-              <CalendarPlus className="size-3.5" />
-              Solicitar Cita General
-            </Button>
-          </div>
-
-          {/* Filtro por Necesidades de Atención */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-              Necesidad de Atención Médica:
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {PATIENT_ATTENTION_CATEGORIES.map((cat) => {
-                const isSelected = doctorCategoryFilter === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setDoctorCategoryFilter(cat.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-primary text-primary-foreground font-semibold shadow-sm ring-2 ring-primary/40"
-                        : "bg-surface border border-outline-variant text-muted-foreground hover:text-foreground hover:bg-surface-container"
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Grid de Cards de Médicos */}
-          {loadingDoctors ? (
-            <div className="p-12 text-center text-xs text-muted-foreground">
-              Cargando directorio de profesionales médicos...
-            </div>
-          ) : filteredDoctors.length === 0 ? (
-            <Card className="border-outline-variant bg-surface/50">
-              <CardContent className="p-8 text-center space-y-3">
-                <Stethoscope className="size-8 text-muted-foreground/60 mx-auto" />
-                <p className="text-sm font-semibold text-foreground">
-                  No hay profesionales disponibles en esta categoría
-                </p>
-                <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                  Puedes cambiar el filtro a &quot;Todos&quot; para ver el equipo médico completo de DoctorIA o solicitar una cita general.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setDoctorCategoryFilter("all")}
-                  className="text-xs"
-                >
-                  Ver todos los profesionales
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredDoctors.map((doc: any) => {
-                const docName = doc.fullName || doc.email || "Profesional Médico";
-                const initials = docName
-                  .split(" ")
-                  .map((p: string) => p[0])
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .join("")
-                  .toUpperCase() || "DR";
-
-                return (
-                  <Card
-                    key={doc.id}
-                    className="border-outline-variant/80 bg-surface/70 hover:border-primary/50 hover:shadow-md transition-all flex flex-col justify-between"
-                  >
-                    <CardHeader className="p-5 pb-3">
-                      <div className="flex items-start gap-3.5">
-                        <div className="size-11 rounded-full bg-gradient-to-br from-primary/30 to-primary/10 border border-primary/40 flex items-center justify-center font-bold text-sm text-primary shrink-0 shadow-inner">
-                          {initials}
-                        </div>
-                        <div className="min-w-0 space-y-1">
-                          <CardTitle className="text-sm font-bold text-foreground leading-tight truncate">
-                            Dr(a). {docName}
-                          </CardTitle>
-                          <Badge
-                            variant="outline"
-                            className="text-[11px] font-medium border-primary/40 text-primary bg-primary/5 px-2 py-0"
-                          >
-                            {doc.specialty || "Medicina General"}
-                          </Badge>
-                        </div>
-                      </div>
-                    </CardHeader>
-
-                    <CardContent className="p-5 pt-0 space-y-3">
-                      <div className="space-y-1.5 border-t border-outline-variant/40 pt-3 text-xs text-muted-foreground">
-                        <div className="flex items-center gap-2">
-                          <Clock className="size-3.5 text-primary shrink-0" />
-                          <span>Turnos: Lun - Vie (08:00 - 18:00)</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <MapPin className="size-3.5 text-primary shrink-0" />
-                          <span className="truncate">Consultorios DoctorIA · Presencial / Virtual</span>
-                        </div>
-                      </div>
-
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setSelectedDoctorForModal(doc.id);
-                          setShowRequestAppointmentModal(true);
-                        }}
-                        className="w-full gap-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90 mt-2 shadow-sm font-semibold"
-                      >
-                        <CalendarPlus className="size-3.5" />
-                        Agendar Cita
-                      </Button>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* CONTENIDO DE PESTAÑA: MIS CITAS */}
+      {/* TAB 2: CITAS */}
       {activeTab === "citas" && (
         <div className="space-y-4 animate-in fade-in">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-              <CalendarDays className="size-4 text-primary" />
-              Historial de Citas Médicas ({citas.length})
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">Mis citas ({citas.length})</h2>
             <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setShowRequestAppointmentModal(true)}
-                className="gap-1.5 text-xs border-primary/40 text-primary hover:bg-primary/10 h-8"
-              >
+              <Button size="sm" variant="outline" onClick={() => openNewAppointment()} className="h-8 gap-1.5 text-xs">
                 <CalendarPlus className="size-3.5" />
-                Nueva Solicitud
+                Nueva cita
               </Button>
-              <div className="flex items-center rounded-lg border border-outline-variant bg-surface p-0.5 text-xs">
+              <div className="flex rounded-lg border border-outline-variant bg-surface p-0.5 text-xs">
                 <button
                   type="button"
-                  className={`px-2.5 py-1 rounded-md transition-all ${
-                    citasViewMode === "list"
-                      ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
                   onClick={() => setCitasViewMode("list")}
+                  className={`rounded-md px-2.5 py-1 ${
+                    citasViewMode === "list"
+                      ? "bg-primary font-medium text-primary-foreground"
+                      : "text-muted-foreground"
+                  }`}
                 >
                   Lista
                 </button>
                 <button
                   type="button"
-                  className={`px-2.5 py-1 rounded-md transition-all ${
-                    citasViewMode === "calendar"
-                      ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
                   onClick={() => setCitasViewMode("calendar")}
+                  className={`rounded-md px-2.5 py-1 ${
+                    citasViewMode === "calendar"
+                      ? "bg-primary font-medium text-primary-foreground"
+                      : "text-muted-foreground"
+                  }`}
                 >
                   Calendario
                 </button>
@@ -1159,296 +668,282 @@ function PatientDashboardContent() {
 
           {citasViewMode === "calendar" ? (
             <ClinicalCalendarView citas={citas} />
+          ) : citas.length === 0 ? (
+            <Card className="border-outline-variant">
+              <CardContent className="p-8 text-center text-xs text-muted-foreground">
+                No tienes citas registradas.
+              </CardContent>
+            </Card>
           ) : (
-            <Card className="border-outline-variant shadow-sm overflow-hidden">
-              <CardContent className="p-0 divide-y divide-outline-variant/40">
-                {citas.length === 0 ? (
-                  <div className="p-8 text-center space-y-3">
-                    <CalendarDays className="size-8 text-muted-foreground/60 mx-auto" />
+            <Card className="border-outline-variant overflow-hidden">
+              <CardContent className="divide-y divide-outline-variant/40 p-0">
+                {citas.map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
+                  >
                     <div className="space-y-1">
-                      <p className="text-sm font-semibold text-foreground">No tienes citas médicas registradas en el sistema</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-foreground">
+                          {new Date(c.scheduledAt).toLocaleDateString("es-ES", {
+                            weekday: "short",
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </span>
+                        <span className="text-xs font-medium text-primary">
+                          {new Date(c.scheduledAt).toLocaleTimeString("es-ES", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                        <PatientCitaBadge cita={c} />
+                        {c.familiarDependiente && (
+                          <Badge variant="outline" className="text-[11px]">
+                            {c.familiarDependiente.firstName} {c.familiarDependiente.lastName}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground">
-                        Solicita tu primera cita seleccionando el médico de tu preferencia y un horario disponible.
+                        {c.medico?.fullName || "Médico asignado"}
+                        {c.medico?.specialty ? ` (${c.medico.specialty})` : ""}
+                        {c.reason ? ` · ${c.reason}` : ""}
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      onClick={() => setShowRequestAppointmentModal(true)}
-                      className="gap-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
-                    >
-                      <CalendarPlus className="size-3.5" />
-                      Solicitar Cita Médica
-                    </Button>
-                  </div>
-                ) : (
-                  citas.map((c: any) => (
-                    <div key={c.id} className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-surface-container/30 transition-colors">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-bold text-foreground">
-                            {new Date(c.scheduledAt).toLocaleDateString("es-ES", {
-                              weekday: "short",
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                            })}
-                          </span>
-                          <span className="text-xs font-semibold text-primary">
-                            {new Date(c.scheduledAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
-                          </span>
-                          <PatientCitaBadge cita={c} />
-                          {c.familiarDependiente && (
-                            <Badge variant="outline" className="text-[11px] border-primary/40 text-primary bg-primary/5">
-                              {c.familiarDependiente.firstName} {c.familiarDependiente.lastName}
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Médico: <strong className="text-foreground">{c.medico?.fullName || "Médico Asignado"}</strong> ({c.medico?.specialty || "Medicina General"})
-                          {c.reason && ` · Motivo: ${c.reason}`}
-                        </p>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                        <a
-                          href={getGoogleCalendarUrl(c, displayName)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs border border-primary/40 bg-primary/10 px-2.5 py-1.5 rounded-md text-primary hover:bg-primary/20 transition-colors shadow-sm font-medium"
-                          title="Añadir a Google Calendar"
-                        >
-                          <ExternalLink className="size-3" />
-                          Google Calendar
-                        </a>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="size-8 p-0"
-                          title="Descargar (.ics)"
-                          onClick={() => handleExportIcs(c)}
-                        >
-                          <Download className="size-3.5 text-muted-foreground" />
-                        </Button>
-                      </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {canManageCita(c) && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1 text-xs"
+                            onClick={() => openReschedule(c)}
+                          >
+                            <RefreshCw className="size-3.5" />
+                            Reprogramar
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={cancellingId === c.id}
+                            className="h-8 gap-1 text-xs text-destructive hover:text-destructive"
+                            onClick={() => handleCancelCita(c)}
+                          >
+                            <XCircle className="size-3.5" />
+                            Cancelar
+                          </Button>
+                        </>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="size-8 p-0"
+                        title="Descargar (.ics)"
+                        onClick={() => handleExportIcs(c)}
+                      >
+                        <Download className="size-3.5 text-muted-foreground" />
+                      </Button>
                     </div>
-                  ))
-                )}
+                  </div>
+                ))}
               </CardContent>
             </Card>
           )}
         </div>
       )}
 
-      {/* CONTENIDO DE PESTAÑA: DEPENDIENTES */}
-      {activeTab === "dependientes" && (
-        <div className="animate-in fade-in">
-          <FamiliarDependientesPanel />
-        </div>
-      )}
-
-      {/* CONTENIDO DE PESTAÑA: CONSULTAS & NOTAS */}
+      {/* TAB 3: HISTORIAL, RECETAS Y DOCUMENTOS */}
       {activeTab === "historial" && (
         <div className="space-y-6 animate-in fade-in">
-          {/* Sección de Consultas / Citas Médicas Completadas */}
-          <div className="space-y-4">
-            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-emerald-400" />
-              Consultas Médicas Atendidas & Completadas ({citas.filter((c: any) => c.status === "COMPLETED").length})
-            </h3>
-
-            {citas.filter((c: any) => c.status === "COMPLETED").length === 0 ? (
+          {/* Recetas */}
+          <section className="space-y-3">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Pill className="size-4 text-primary" />
+              Recetas y medicamentos ({prescriptions.length})
+            </h2>
+            {prescriptions.length === 0 ? (
               <Card className="border-outline-variant bg-surface/50">
-                <CardContent className="p-6 text-center text-xs text-muted-foreground">
-                  Aún no tienes citas médicas marcadas como completadas.
+                <CardContent className="p-5 text-center text-xs text-muted-foreground">
+                  Aún no tienes recetas registradas en consultas confirmadas.
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {prescriptions.map((p) => {
+                  const details = [p.dose, p.frequency, p.route, p.duration]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <Card key={p.id} className="border-outline-variant bg-surface">
+                      <CardContent className="space-y-1.5 p-4 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-semibold text-foreground">
+                            {p.medicationName}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {new Date(p.createdAt).toLocaleDateString("es-ES")}
+                          </span>
+                        </div>
+                        {details && <p className="font-medium text-foreground/90">{details}</p>}
+                        {p.instructions && (
+                          <p className="text-muted-foreground">{p.instructions}</p>
+                        )}
+                        <p className="pt-1 text-[11px] text-muted-foreground">
+                          {p.prescribedBy?.fullName || "Profesional tratante"}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Documentos clínicos (visor existente) */}
+          {patient?.id && <ClinicalDocumentsPanel patientId={patient.id} canUpload={false} />}
+
+          {/* Notas clínicas confirmadas */}
+          <section className="space-y-3">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <FileText className="size-4 text-primary" />
+              Consultas confirmadas ({notes.length})
+            </h2>
+            {notes.length === 0 ? (
+              <Card className="border-outline-variant bg-surface/50">
+                <CardContent className="p-5 text-center text-xs text-muted-foreground">
+                  No tienes notas clínicas confirmadas aún.
                 </CardContent>
               </Card>
             ) : (
               <div className="space-y-3">
-                {citas
-                  .filter((c: any) => c.status === "COMPLETED")
-                  .map((c: any) => (
-                    <Card key={c.id} className="border-emerald-500/30 bg-emerald-500/5 shadow-sm">
-                      <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-bold text-foreground">
-                              {new Date(c.scheduledAt).toLocaleDateString("es-ES", {
-                                weekday: "short",
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              })}
-                            </span>
-                            <span className="text-xs font-semibold text-primary">
-                              {new Date(c.scheduledAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
-                            </span>
-                            <PatientCitaBadge cita={c} />
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            Médico: <strong className="text-foreground">{c.medico?.fullName || "Médico Asignado"}</strong> ({c.medico?.specialty || "Medicina General"})
-                            {c.reason && ` · Motivo: ${c.reason}`}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-xs gap-1.5 border-outline-variant"
-                            onClick={() => handleExportIcs(c)}
-                          >
-                            <Download className="size-3.5" />
-                            Descargar .ics
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-              </div>
-            )}
-          </div>
-
-          {/* Sección de Notas e Indicaciones Confirmadas */}
-          <div className="space-y-4 pt-2">
-            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-              <FileText className="size-4 text-primary" />
-              Notas Clínicas & Indicaciones Confirmadas ({notes.length})
-            </h3>
-
-            {notes.length === 0 ? (
-              <Card className="border-outline-variant bg-surface/50">
-                <CardContent className="p-6 text-center text-xs text-muted-foreground">
-                  Aún no tienes notas clínicas confirmadas por tus doctores.
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {notes.map((n: any) => (
-                  <Card key={n.id} className="border-outline-variant shadow-sm">
-                    <CardHeader className="border-b border-outline-variant/60 bg-surface-container/40 p-4 pb-3">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <div className="flex items-center gap-2">
-                          <FileText className="size-4 text-primary" />
-                          <span className="text-sm font-bold text-foreground">
-                            Consulta con Dr(a). {n.author?.fullName || "Médico Tratante"}
-                          </span>
-                          <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-400">
-                            Confirmada
-                          </Badge>
-                        </div>
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(n.createdAt).toLocaleDateString("es-ES", {
-                            day: "2-digit",
-                            month: "long",
-                            year: "numeric",
-                          })}
+                {notes.map((n) => (
+                  <Card key={n.id} className="border-outline-variant bg-surface">
+                    <CardContent className="space-y-2 p-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">
+                          Dr(a). {n.author?.fullName || "Médico tratante"}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {new Date(n.confirmedAt || n.createdAt).toLocaleDateString("es-ES")}
                         </span>
                       </div>
-                    </CardHeader>
-                    <CardContent className="p-4 space-y-3 text-xs">
                       {n.motivoConsulta && (
-                        <div>
-                          <strong className="text-muted-foreground block mb-0.5">Motivo de Consulta:</strong>
-                          <p className="text-foreground font-medium">{n.motivoConsulta}</p>
-                        </div>
+                        <p className="text-foreground">
+                          <strong className="text-muted-foreground">Motivo: </strong>
+                          {n.motivoConsulta}
+                        </p>
                       )}
-
                       {n.planIndicaciones && (
-                        <div className="rounded-lg bg-surface-container/80 border border-primary/20 p-3 space-y-1">
-                          <strong className="text-primary font-bold flex items-center gap-1.5">
-                            <Pill className="size-3.5" />
-                            Plan de Tratamiento e Indicaciones Médicas:
-                          </strong>
-                          <p className="text-foreground whitespace-pre-wrap leading-relaxed">
-                            {n.planIndicaciones}
-                          </p>
-                        </div>
+                        <p className="whitespace-pre-wrap rounded-lg bg-surface-container/60 p-3 text-foreground">
+                          {n.planIndicaciones}
+                        </p>
                       )}
-
                       {n.cie11Code && (
-                        <div className="pt-1">
-                          <Badge variant="outline" className="text-[11px] border-primary/40 text-primary font-medium">
-                            Diagnóstico CIE-11: {n.cie11Code} - {n.cie11Description}
-                          </Badge>
-                        </div>
+                        <Badge variant="outline" className="text-[11px]">
+                          CIE-11: {n.cie11Code} — {n.cie11Description}
+                        </Badge>
                       )}
                     </CardContent>
                   </Card>
                 ))}
               </div>
             )}
-          </div>
+          </section>
+
+          {/* Epicrisis */}
+          {epicrises.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <HeartPulse className="size-4 text-primary" />
+                Epicrisis y altas ({epicrises.length})
+              </h2>
+              <div className="space-y-3">
+                {epicrises.map((ep) => (
+                  <Card key={ep.id} className="border-primary/25 bg-surface">
+                    <CardContent className="space-y-2 p-4 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-foreground">Alta médica</span>
+                        <span className="text-muted-foreground">
+                          {new Date(ep.createdAt).toLocaleDateString("es-ES")}
+                        </span>
+                      </div>
+                      {ep.reasonForAdmission && <p>{ep.reasonForAdmission}</p>}
+                      {ep.followUpInstructions && (
+                        <p className="whitespace-pre-wrap rounded-lg bg-surface-container/60 p-3">
+                          {ep.followUpInstructions}
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
 
-      {/* CONTENIDO DE PESTAÑA: EPICRISIS */}
-      {activeTab === "epicrisis" && (
-        <div className="space-y-4 animate-in fade-in">
-          <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-            <HeartPulse className="size-4 text-primary" />
-            Epicrisis y Altas Médicas ({epicrises.length})
-          </h3>
+      {/* TAB 4: FAMILIA Y MÉDICOS */}
+      {activeTab === "familia" && (
+        <div className="space-y-6 animate-in fade-in">
+          <FamiliarDependientesPanel />
 
-          <div className="space-y-4">
-            {epicrises.length === 0 ? (
-              <Card className="border-outline-variant">
-                <CardContent className="p-8 text-center text-xs text-muted-foreground">
-                  No tienes registros de epicrisis o altas hospitalarias emitidas.
-                </CardContent>
-              </Card>
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Stethoscope className="size-4 text-primary" />
+                Especialistas disponibles ({filteredDoctors.length})
+              </h2>
+              <div className="flex flex-wrap gap-1.5">
+                {PATIENT_ATTENTION_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setDoctorCategoryFilter(cat.id)}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] ${
+                      doctorCategoryFilter === cat.id
+                        ? "border-primary bg-primary/15 font-medium text-primary"
+                        : "border-outline-variant text-muted-foreground"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredDoctors.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No hay profesionales disponibles en esta categoría.
+              </p>
             ) : (
-              epicrises.map((ep: any) => (
-                <Card key={ep.id} className="border-primary/30 bg-primary/5 shadow-sm">
-                  <CardHeader className="border-b border-primary/20 p-4 pb-3">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="size-4 text-primary" />
-                        <span className="text-sm font-bold text-foreground">
-                          Epicrisis de Alta Médica
-                        </span>
-                        <Badge className="bg-primary/20 text-primary text-[10px] border-primary/30">
-                          Alta Médica
-                        </Badge>
-                      </div>
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(ep.createdAt).toLocaleDateString("es-ES", {
-                          day: "2-digit",
-                          month: "long",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="p-4 space-y-3 text-xs">
-                    {ep.reasonForAdmission && (
-                      <div>
-                        <strong className="text-muted-foreground block mb-0.5">Motivo de Ingreso / Atención:</strong>
-                        <p className="text-foreground font-medium">{ep.reasonForAdmission}</p>
-                      </div>
-                    )}
-
-                    {ep.evolutionSummary && (
-                      <div>
-                        <strong className="text-muted-foreground block mb-0.5">Resumen de Evolución:</strong>
-                        <p className="text-foreground whitespace-pre-wrap">{ep.evolutionSummary}</p>
-                      </div>
-                    )}
-
-                    {ep.followUpInstructions && (
-                      <div className="rounded-lg bg-surface border border-primary/30 p-3 space-y-1">
-                        <strong className="text-primary font-bold block">
-                          Instrucciones de Cuidado y Seguimiento al Alta:
-                        </strong>
-                        <p className="text-foreground whitespace-pre-wrap leading-relaxed">
-                          {ep.followUpInstructions}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {filteredDoctors.map((doc: any) => (
+                  <Card key={doc.id} className="border-outline-variant bg-surface">
+                    <CardContent className="flex items-center justify-between gap-3 p-4">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">
+                          {doc.fullName || "Médico"}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {doc.specialty || "Medicina General"}
                         </p>
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ))
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0 text-xs"
+                        onClick={() => openNewAppointment(doc.id)}
+                      >
+                        Agendar
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
             )}
-          </div>
+          </section>
         </div>
       )}
 
@@ -1464,22 +959,31 @@ function PatientDashboardContent() {
       />
 
       <RequestAppointmentModal
-        open={showRequestAppointmentModal}
+        open={showAppointmentModal}
         onOpenChange={(open) => {
-          setShowRequestAppointmentModal(open);
-          if (!open) setSelectedDoctorForModal(undefined);
+          setShowAppointmentModal(open);
+          if (!open) {
+            setSelectedDoctorId(undefined);
+            setDefaultCategory(undefined);
+            setRescheduleCita(null);
+          }
         }}
-        defaultMedicoId={selectedDoctorForModal}
+        defaultMedicoId={selectedDoctorId}
+        defaultCategory={defaultCategory}
+        rescheduleCita={rescheduleCita}
         patientName={displayName}
         patientId={patient?.id}
         onDone={() => {
-          setSelectedDoctorForModal(undefined);
+          setSelectedDoctorId(undefined);
+          setDefaultCategory(undefined);
+          setRescheduleCita(null);
           refetchAppts();
           setActiveTab("citas");
         }}
       />
 
-      <AppFooterBar className="mt-10" />
+      {ConfirmDialog}
+      <AppFooterBar className="mt-8" />
     </div>
   );
 }
