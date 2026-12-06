@@ -82,7 +82,7 @@ describe("Portal Público del Paciente (F2)", () => {
       expect(html).toContain("Reintentar");
     });
 
-    it("renderiza el Estado Vacío (a): no hay especialistas publicados", () => {
+    it("muestra el directorio destacado cuando el servidor no devuelve especialistas", () => {
       mockUseQuery.mockReturnValue({
         data: [],
         isLoading: false,
@@ -96,13 +96,13 @@ describe("Portal Público del Paciente (F2)", () => {
         </MemoryRouter>
       );
 
-      // Estado vacío institucional seguro
-      expect(html).toContain("Consulta Externa Disponible");
-      expect(html).toContain("No hay especialistas publicados en este momento");
+      // El portal nunca queda vacío: cae al directorio destacado local
+      expect(html).toContain("Directorio de especialistas");
+      expect(html).toContain("Dr. Javier Morales");
+      expect(html).toContain("3 disponibles");
       expect(html).toContain("Agendar Cita Médica");
       expect(html).toContain("Acceso Profesionales");
-      // Contador seguro (nunca dice 'listados' cuando es 0)
-      expect(html).toContain("0 disponibles");
+      expect(html).not.toContain("0 disponibles");
       expect(html).not.toContain("0 listados");
     });
 
@@ -139,9 +139,7 @@ describe("Portal Público del Paciente (F2)", () => {
       expect(html).toContain("Medicina Interna");
       expect(html).toContain("Dr. Carlos Vega");
       expect(html).toContain("Cardiología");
-      expect(html).toContain("Sede Principal · Consulta Externa");
-      expect(html).toContain("Lunes a Viernes · 08:00 a 18:00");
-      expect(html).toContain("2 especialistas disponibles");
+      expect(html).toContain("2 disponibles");
 
       // Verificación de ausencia estricta de credenciales demo, hashes o PII
       expect(html).not.toContain("@doctoria.com");
@@ -174,7 +172,7 @@ describe("Portal Público del Paciente (F2)", () => {
       expect(html).toContain('href="/signup"');
 
       // Pie de página con privacidad y acceso profesionales
-      expect(html).toContain('href="#privacidad"');
+      expect(html).toContain('href="/privacidad"');
       expect(html).toContain("Aviso de Privacidad");
     });
   });

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { useAction, useQuery } from "wasp/client/operations";
 import { requestPatientLink, getMyLinkRequestStatus } from "wasp/client/operations";
 import { useRole } from "../../client/hooks/useRole";
+import { RoleGuard } from "../../client/components/RoleGuard";
 import { Button } from "../../client/components/ui/button";
 import { Input } from "../../client/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../../client/components/ui/card";
@@ -12,6 +13,14 @@ import { validateDocument, normalizeDocument } from "../../shared/utils/document
 import logo from "../../client/static/logo.jpeg";
 
 export function LinkPatientPage() {
+  return (
+    <RoleGuard allowedRoles={["paciente"]} allowUnassigned>
+      <LinkPatientPageContent />
+    </RoleGuard>
+  );
+}
+
+function LinkPatientPageContent() {
   const navigate = useNavigate();
   const { isMedico, isSecretaria, isAdmin, isPaciente, isLoading } = useRole();
 

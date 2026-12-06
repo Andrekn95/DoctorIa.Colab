@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useAction, useQuery } from "wasp/client/operations";
 import {
   cancelMyAppointment,
@@ -8,7 +8,7 @@ import {
   getPatientClinicalHistory,
 } from "wasp/client/operations";
 import { useRole } from "../../client/hooks/useRole";
-import { getRoleHomePath } from "../../client/roleHome";
+import { RoleGuard } from "../../client/components/RoleGuard";
 import { useConfirm } from "../../client/hooks/use-confirm";
 import { consumeAppointmentIntent } from "../appointmentIntent";
 import {
@@ -124,45 +124,11 @@ function getGoogleCalendarUrl(cita: any, patientName: string) {
 }
 
 export function PatientDashboard() {
-  const navigate = useNavigate();
-  const { user, isLoading, isAuthenticated, role } = useRole();
-
-  if (isLoading) {
-    return (
-      <div className="mx-auto flex max-w-4xl items-center justify-center gap-2 p-12 text-sm text-muted-foreground">
-        <span className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        Cargando tu portal…
-      </div>
-    );
-  }
-
-  if (!isAuthenticated || !user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (role && role !== "paciente") {
-    return (
-      <div className="mx-auto max-w-lg p-6">
-        <Card className="border-outline-variant bg-surface">
-          <CardContent className="space-y-4 p-6 text-center">
-            <p className="text-sm text-foreground">
-              Tu sesión corresponde al perfil{" "}
-              <strong className="capitalize text-primary">{role}</strong>.
-            </p>
-            <Button onClick={() => navigate(getRoleHomePath(role))}>
-              Ir a mi panel ({role})
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  if (!role) {
-    return <Navigate to="/pending-activation" replace />;
-  }
-
-  return <PatientDashboardContent />;
+  return (
+    <RoleGuard allowedRoles={["paciente"]}>
+      <PatientDashboardContent />
+    </RoleGuard>
+  );
 }
 
 type PatientTab = "inicio" | "citas" | "historial" | "familia";

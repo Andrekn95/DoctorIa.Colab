@@ -6,6 +6,7 @@ import { serverEnvValidationSchema } from "./src/env" with { type: "ref" };
 import { LandingPage } from "./src/landing-page/LandingPage" with { type: "ref" };
 import { RootPortalPage } from "./src/patient/pages/RootPortalPage" with { type: "ref" };
 import { PendingRoleActivationPage } from "./src/patient/pages/PendingRoleActivationPage" with { type: "ref" };
+import { PostLoginPage } from "./src/patient/pages/PostLoginPage" with { type: "ref" };
 import { PrivacyPolicyPage } from "./src/legal/PrivacyPolicyPage" with { type: "ref" };
 import { TermsOfServicePage } from "./src/legal/TermsOfServicePage" with { type: "ref" };
 import { seedSyntheticClinicalData } from "./src/server/scripts/dbSeeds" with { type: "ref" };
@@ -55,6 +56,7 @@ export default app({
     route("LandingPageRoute", "/", page(RootPortalPage)),
     route("ProductPageRoute", "/producto", page(LandingPage), { prerender: true }),
     route("PendingActivationRoute", "/pending-activation", page(PendingRoleActivationPage, { authRequired: true })),
+    route("PostLoginRoute", "/post-login", page(PostLoginPage)),
     route("PrivacyPolicyRoute", "/privacidad", page(PrivacyPolicyPage)),
     route("TermsOfServiceRoute", "/terminos", page(TermsOfServicePage)),
     route("NotFoundRoute", "*", page(NotFoundPage)),

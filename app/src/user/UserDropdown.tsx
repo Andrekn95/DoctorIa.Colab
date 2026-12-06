@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router";
 import { ChevronDown, LogOut, User } from "lucide-react";
 import { useState } from "react";
 import { logout } from "wasp/client/auth";
@@ -21,6 +22,7 @@ export function UserDropdown({
   triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -62,6 +64,7 @@ export function UserDropdown({
           onSelect={() => {
             clearPrivacyAccepted();
             logout();
+            navigate("/", { replace: true });
           }}
           className="flex w-full cursor-pointer items-center gap-3"
         >

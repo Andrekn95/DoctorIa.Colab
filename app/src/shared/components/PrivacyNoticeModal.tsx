@@ -170,6 +170,14 @@ export function PrivacyNoticeModal({
               médico siempre revisa y confirma. No se realizan perfiles
               automatizados con efectos jurídicos (Art. 22 RGPD).
             </p>
+            <p>
+              Para el dictado por voz se utiliza el servicio de reconocimiento
+              del navegador (por ejemplo, Google en Chrome), que puede procesar
+              el audio fuera del dispositivo. La transcripción se envía a
+              OpenRouter para estructurar el texto clínico. DoctorIA no sube ni
+              almacena el audio en sus servidores; la transcripción íntegra se
+              conserva como parte del registro clínico.
+            </p>
           </div>
 
           <div className="space-y-2">

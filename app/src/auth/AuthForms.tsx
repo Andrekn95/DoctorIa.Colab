@@ -157,7 +157,7 @@ export function LoginFormES() {
     setLoading(true);
     try {
       await login({ email, password });
-      navigate("/patient/link");
+      navigate("/post-login", { replace: true });
     } catch (err: any) {
       setError(err?.message ?? "No se pudo iniciar sesión. Verifica tus credenciales.");
     } finally {
@@ -377,7 +377,7 @@ export function SignupFormES() {
         console.error("Error al registrar solicitud de vinculación:", linkErr);
       }
 
-      navigate("/patient/link", { replace: true });
+      navigate("/post-login", { replace: true });
     } catch (err: any) {
       setError(err?.message ?? "No se pudo completar el registro.");
     } finally {

@@ -16,6 +16,8 @@ DoctorIA es una plataforma web médica diseñada bajo estándares de gobernanza 
 - **Roles mutuamente excluyentes:** `Médico`, `Secretaría`, `Paciente` y `Administrador`.
 - **Protección de Datos Clínicos (P5):** Cero PII en logs y repositorios. Auditoría funcional (`AuditLog`) disociada de datos clínicos sensibles.
 - **Autorización por Paciente (R-10):** Toda consulta o acción sobre un paciente valida `MedicoPatientAccess` a nivel de servidor con respuesta 404 unificada (sin filtrar existencia de expedientes).
+- **Consentimiento informado (LOPDP):** El Aviso de Privacidad exige dos aceptaciones obligatorias —Términos y Condiciones y tratamiento de datos personales— antes de habilitar "Acepto". El dictado por voz informa que el audio puede ser procesado por el servicio de voz del navegador (en Chrome, Google) y que la transcripción se envía a OpenRouter para estructurar el texto; DoctorIA no sube ni almacena audio en sus servidores. La revisión de consulta muestra un aviso de confidencialidad Art. 12 LOPDP y el profesional confirma que informó al paciente.
+- **Trazabilidad de IA:** Cada estructuración devuelve `alertasFidelidad` (puntos que el médico debe verificar); las secciones sin información se normalizan como vacías (`aiText.ts`) y nunca se rellenan con texto inventado. Los códigos **CIE-11** siguen siendo primarios y los **CIE-10** detectados se muestran como referencia.
 
 ---
 
@@ -24,8 +26,8 @@ DoctorIA es una plataforma web médica diseñada bajo estándares de gobernanza 
 - **Framework Full-Stack:** [Wasp 0.25](https://wasp.sh) (Node.js ≥ 24, TypeScript 6.0)
 - **Frontend:** React 19, Tailwind CSS v4, Radix UI, Lucide Icons, Vite
 - **Backend:** Express (orquestado por Wasp), Prisma 5.19, PostgreSQL
-- **IA / NLP:** OpenRouter (`openai/gpt-oss-20b:free` en demo / modelo configurable en producción), soporte para OpenJarvis / LLM local
-- **Testing:** Vitest 4.1.x (359 pruebas unitarias e integradas en 30 suites), Playwright (E2E)
+- **IA / NLP:** OpenRouter (`meta-llama/llama-3.3-70b-instruct:free` por defecto, con fallbacks y modelo configurable vía `AI_MODEL_NOTES`/`OPENROUTER_MODEL`), soporte para OpenJarvis / LLM local
+- **Testing:** Vitest 4.1.x (415 pruebas en 38 archivos, todas verdes), Playwright (E2E, 4 specs)
 - **Infraestructura & Despliegue:** Render (`render.yaml`), PostgreSQL administrado, CDN / SSL automatizado
 
 ---
@@ -35,7 +37,7 @@ DoctorIA es una plataforma web médica diseñada bajo estándares de gobernanza 
 ```
 app/
 ├── main.wasp.ts               # Manifiesto principal Wasp (rutas, auth, operaciones, seeds)
-├── schema.prisma              # Modelo de datos relacional (User, SyntheticPatient, ClinicalNote, Cita, AuditLog, etc.)
+├── schema.prisma              # 13 modelos relacionales (User, SyntheticPatient, ClinicalNote, Epicrisis, Cita, Prescription, ClinicalDocument, etc.)
 ├── src/
 │   ├── auth/                  # Autenticación email/contraseña, verificación y layout temático
 │   ├── clinical/              # MÓDULO CLÍNICO CORE
@@ -43,7 +45,11 @@ app/
 │   │   ├── actions.ts         # Operaciones mutables (notas, epicrisis, citas, adendas)
 │   │   ├── queries.ts         # Consultas clínicas con control de acceso
 │   │   ├── services/          # Guards RBAC, auditoría disociada, acceso médico-paciente, IA
+│   │   │                      # aiService.ts (OpenRouter), aiText.ts (secciones vacías),
+│   │   │                      # fidelityAlerts.ts, consultationExtraction.ts
+│   │   ├── components/        # FidelityAlerts.tsx, PatientHistoryTimeline.tsx (CIE-10/11)
 │   │   └── pages/             # Pacientes, Ficha clínica, Notas, Epicrisis, Agenda, Auditoría
+│   ├── legal/                 # PrivacyPolicyPage.tsx, TermsOfServicePage.tsx (/privacidad, /terminos)
 │   ├── patient/               # PORTAL DEL PACIENTE
 │   │   ├── patient.wasp.ts    # Declaración de rutas y operaciones públicas y de paciente
 │   │   ├── pages/             # Directorio de especialistas, solicitud de citas, vinculación de cédula
@@ -52,7 +58,7 @@ app/
 │   │   ├── serverMiddleware.ts          # Trust proxy exacto, CORS estricto con lista blanca cerrada y Vary: Origin
 │   │   ├── publicDirectoryRateLimiter.ts # Rate limiting (60 req/min) con LRU, IP real por CF-Connecting-IP / Express
 │   │   └── scripts/dbSeeds.ts           # Semillas sintéticas protegidas (bloqueadas en producción)
-│   └── shared/                # Validación de cédula (Ecuador / CI), helpers de fechas y formato
+│   └── shared/                # PrivacyNoticeModal.tsx (doble consentimiento), validación de cédula, helpers de fechas/formato
 ```
 
 ---
@@ -94,7 +100,7 @@ npm install
 # Verificación de tipos TypeScript
 npx tsc --noEmit
 
-# Ejecución de la suite completa de pruebas unitarias e integradas (359 tests)
+# Ejecución de la suite completa de pruebas (415 tests, todos verdes)
 npx vitest run
 
 # Ejecutar pruebas en modo observador
@@ -121,6 +127,16 @@ docker compose down -v         # detener y borrar la base de datos
 
 ---
 
-## 7. Licencia y Confidencialidad
+## 7. Estado Actual (dic-2026)
+
+- **HEAD**: `5aa73a1` en `main`; cambios locales de la revisión 6-dic sin commitear (aviso LOPDP, limpieza y migración).
+- **Completado recientemente**: consentimiento LOPDP con doble checkbox + toast, consentimiento previo al dictado por voz, aviso Art. 12 LOPDP en la revisión de consulta, detección/visualización de CIE-10, `alertasFidelidad` persistidas en notas y epicrisis, y fallback de IA ante HTTP 401/404.
+- **Corrección de revisión (6-dic)**: aviso LOPDP ajustado para declarar el servicio de voz del navegador, OpenRouter y la conservación de la transcripción íntegra; clases `mint-*` reemplazadas por tokens válidos; `app/CONTEXT.md` eliminado; migración renombrada a `20261205012134_add_alertas_fidelidad`; bloque muerto `onPointerDown` eliminado. En entornos donde la migración ya estaba aplicada con el nombre viejo, actualizar `_prisma_migrations` antes de `prisma migrate deploy`. Se actualizaron además las 3 expectativas obsoletas de `PublicPatientPortal.test.tsx` (415/415 en verde).
+- **Logout**: al cerrar sesión (`UserDropdown` o `UserMenuItems`) se limpia el token y se navega a `/` mostrando el portal público.
+- **Bloqueantes antes de producción**: eliminar/rehacer `directVerifyUserEmail` y la autoverificación del registro (AUD-02), verificar el dominio de Resend y mover los documentos clínicos a object storage cifrado. El quick-login público ya fue retirado (AUD-01, 5-dic). Detalle en `CONTEXT.md` §7 y §10.
+
+---
+
+## 8. Licencia y Confidencialidad
 
 Propiedad del proyecto DoctorIA. Todos los derechos reservados. Desarrollado bajo estándares éticos de asistencia médica con inteligencia artificial.

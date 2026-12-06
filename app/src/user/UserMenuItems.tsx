@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router";
 import { LogOut } from "lucide-react";
 import { logout } from "wasp/client/auth";
 import { Link as WaspRouterLink } from "wasp/client/router";
@@ -12,6 +13,7 @@ export function UserMenuItems({
   user?: Partial<User>;
   onItemClick?: () => void;
 }) {
+  const navigate = useNavigate();
   return (
     <>
       {userMenuItems.map((item) => {
@@ -36,6 +38,7 @@ export function UserMenuItems({
           onClick={() => {
             clearPrivacyAccepted();
             logout();
+            navigate("/", { replace: true });
             onItemClick?.();
           }}
           className="text-foreground hover:bg-accent hover:text-accent-foreground flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium leading-7 transition-colors"

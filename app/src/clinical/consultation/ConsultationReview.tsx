@@ -113,13 +113,16 @@ export function ConsultationReview({
               : "Completa las secciones a partir de la conversación. Nada se guarda hasta que lo confirmes."}
           </p>
           {/* Aviso de confidencialidad para cumplimiento Art. 12 LOPDP */}
-          <div className="mt-2 rounded-md bg-mint-50 dark:bg-mint-900/20 border border-mint-200 dark:border-mint-800 px-3 py-2 text-xs text-mint-800 dark:text-mint-200">
-            <strong className="font-semibold text-mint-700 dark:text-mint-300">
+          <div className="mt-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground">
+            <strong className="font-semibold text-primary">
               Protección de datos:
             </strong>{" "}
-            Esta consulta utiliza IA como apoyo documental. El audio NO se almacena ni se comparte. 
-            Solo el texto estructurado queda en tu historia clínica, cifrada y bajo tu control. 
-            Has sido informado/a según Art. 12 LOPDP.
+            El dictado usa el servicio de voz del navegador; en Chrome, Google
+            puede procesar el audio fuera del dispositivo. La transcripción se
+            envía a OpenRouter para estructurar la nota. DoctorIA no sube ni
+            almacena el audio en sus servidores; la transcripción íntegra queda
+            como texto original del registro. Recuerde informar al paciente
+            sobre este tratamiento (Art. 12 LOPDP).
           </div>
         </div>
         <button

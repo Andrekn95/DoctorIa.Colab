@@ -24,8 +24,17 @@ import {
 } from "../services/clinicalFormat";
 import { PatientFormModal } from "../components/PatientFormModal";
 import { EmergencyAppointmentModal } from "../components/EmergencyAppointmentModal";
+import { RoleGuard } from "../../client/components/RoleGuard";
 
 export function ClinicalPatientsPage() {
+  return (
+    <RoleGuard allowedRoles={["medico", "secretaria", "admin"]}>
+      <ClinicalPatientsPageContent />
+    </RoleGuard>
+  );
+}
+
+function ClinicalPatientsPageContent() {
   const { data: user } = useAuth();
   const [searchParams] = useSearchParams();
   const qParam = searchParams.get("q") ?? "";

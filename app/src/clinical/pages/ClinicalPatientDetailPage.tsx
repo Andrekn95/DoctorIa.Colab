@@ -51,8 +51,17 @@ import { PrescriptionList } from "../components/PrescriptionList";
 import { EpicrisisPrintView } from "../components/EpicrisisPrintView";
 import { CardHeader, CardTitle } from "../../client/components/ui/card";
 import { Badge } from "../../client/components/ui/badge";
+import { RoleGuard } from "../../client/components/RoleGuard";
 
 export function ClinicalPatientDetailPage() {
+  return (
+    <RoleGuard allowedRoles={["medico", "secretaria", "admin"]}>
+      <ClinicalPatientDetailPageContent />
+    </RoleGuard>
+  );
+}
+
+function ClinicalPatientDetailPageContent() {
   const { patientId } = useParams();
   const navigate = useNavigate();
   const { data: user } = useAuth();

@@ -441,12 +441,6 @@ export function FloatingVoiceAssistant() {
             stopListening();
           }
         }}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          if (!listening) {
-            // No dejar que el popup de consentimiento se abra si no hay soporte
-          }
-        }}
         onMouseDown={(e) => e.preventDefault()}
         className="group relative size-14 rounded-full border-0 bg-transparent p-0 shadow-none hover:bg-transparent active:scale-100"
       >
@@ -507,29 +501,50 @@ export function FloatingVoiceAssistant() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-xl border border-border bg-background p-6 shadow-xl">
             <h3 className="text-lg font-semibold text-foreground">
-              Información sobre protección de datos
+              Protección de datos y uso de IA
             </h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              Esta consulta utiliza IA como apoyo documental. El audio NO se almacena ni se comparte. 
-              Solo el texto estructurado queda en tu historia clínica, cifrado y bajo tu control.
+              El dictado usa el servicio de voz del navegador; en Chrome, Google
+              puede procesar el audio fuera del dispositivo. La transcripción se
+              envía a OpenRouter cuando se solicita la estructuración con IA y,
+              en la consulta guiada, se conserva íntegra como texto original del
+              registro clínico. DoctorIA no sube ni almacena el audio en sus
+              servidores.
             </p>
-            <div className="mt-4 flex items-center gap-3">
+            <p className="mt-2 text-xs text-muted-foreground">
+              Más información en la{" "}
+              <a
+                href="/privacidad"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2"
+              >
+                Política de Privacidad
+              </a>
+              .
+            </p>
+            <div className="mt-4 flex items-start gap-3">
               <input
                 type="checkbox"
                 id="consent-checkbox"
                 checked={isConsentGiven}
                 onChange={(e) => setIsConsentGiven(e.target.checked)}
-                className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary"
               />
               <label htmlFor="consent-checkbox" className="text-sm font-medium text-foreground">
-                He sido informado/a sobre el uso de IA y el tratamiento de mis datos
+                Confirmo que informé sobre el uso de IA y el tratamiento de los
+                datos, y que cuento con el consentimiento del paciente cuando
+                corresponde.
               </label>
             </div>
             <div className="mt-6 flex justify-end gap-2">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setShowConsent(false)}
+                onClick={() => {
+                  setShowConsent(false);
+                  setIsConsentGiven(false);
+                }}
               >
                 Cancelar
               </Button>

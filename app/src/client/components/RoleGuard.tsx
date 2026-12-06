@@ -4,21 +4,31 @@ import { useRole, type ClinicalRole } from "../hooks/useRole";
 
 export function RoleGuard({
   allowedRoles,
-  fallbackTo = "/clinical/patients",
+  fallbackTo = "/post-login",
+  allowUnassigned = false,
   children,
 }: {
   allowedRoles: ClinicalRole[];
   fallbackTo?: string;
+  allowUnassigned?: boolean;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
   const { role, isLoading, isAuthenticated } = useRole();
 
+  const isAllowed =
+    isAuthenticated && (role ? allowedRoles.includes(role) : allowUnassigned);
+
   useEffect(() => {
-    if (!isLoading && isAuthenticated && role && !allowedRoles.includes(role)) {
+    if (isLoading) return;
+    if (!isAuthenticated) {
+      navigate("/login", { replace: true });
+      return;
+    }
+    if (!isAllowed) {
       navigate(fallbackTo, { replace: true });
     }
-  }, [role, isLoading, isAuthenticated, allowedRoles, fallbackTo, navigate]);
+  }, [isLoading, isAuthenticated, isAllowed, fallbackTo, navigate]);
 
   if (isLoading) {
     return (
@@ -31,7 +41,7 @@ export function RoleGuard({
     );
   }
 
-  if (!isAuthenticated || !role || !allowedRoles.includes(role)) {
+  if (!isAllowed) {
     return null;
   }
 

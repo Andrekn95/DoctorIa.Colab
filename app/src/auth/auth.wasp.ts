@@ -40,7 +40,7 @@ export const authConfig: Auth = {
     email: emailAuthMethod,
   },
   onAuthFailedRedirectTo: "/login",
-  onAuthSucceededRedirectTo: "/patient/link",
+  onAuthSucceededRedirectTo: "/post-login",
 };
 
 export const authSpec: Spec = [
