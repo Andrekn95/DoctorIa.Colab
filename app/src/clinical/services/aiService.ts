@@ -162,7 +162,9 @@ function parseAIResponse<T>(schema: z.ZodType<T>, raw: unknown): T {
 //   - NOTES: bitácora/nota, epicrisis y adendas. Prioriza fidelidad.
 //   - VOICE: interpreta órdenes de voz. Prioriza latencia; nunca redacta
 //     contenido clínico. Opt-in: solo se activa si AI_MODEL_VOICE está definido.
-export type AITask = "NOTES" | "VOICE";
+//   - COPILOT: copiloto conversacional para el médico; decide herramientas de
+//     lectura en servidor y redacta respuestas o propuestas confirmables.
+export type AITask = "NOTES" | "VOICE" | "COPILOT";
 
 const NOTES_SYSTEM_PROMPT =
   "Eres un asistente clínico de alta precisión que estructura registros médicos en JSON. " +
@@ -172,6 +174,17 @@ const VOICE_SYSTEM_PROMPT =
   "Interpretas órdenes de voz de un médico dentro de una aplicación clínica. " +
   "Solo clasificas la orden y copias literalmente los fragmentos pedidos: nunca redactas, " +
   "resumes, corriges ni completas contenido clínico. Responde SOLO con un objeto JSON válido.";
+
+const COPILOT_SYSTEM_PROMPT =
+  "Eres DoctorIA, un copiloto clínico asistivo para médicos (sistema de apoyo informativo, NO decides ni diagnosticas). " +
+  "Hablas español con tono de colega cercano, claro y conciso (2 a 4 frases salvo que el médico pida detalle), sin emojis ni markdown pesado. " +
+  "REGLAS ESTRICTAS: " +
+  "1) NUNCA inventes cifras, fechas, signos vitales, antecedentes, alergias ni medicamentos. Usa SOLO lo que conste en la conversación o en las herramientas del servidor. Si un dato falta, dilo explícitamente. " +
+  "2) NUNCA emitas diagnósticos definitivos ni recetes dosis por iniciativa propia; para redactar notas, adendas o citas devuelve una propuesta estructurada para confirmación humana. " +
+  "3) Si un paciente es ambiguo, pregunta al médico cuál de las opciones corresponde. " +
+  "4) Responde SIEMPRE con un único objeto JSON válido según este formato exacto:\n" +
+  '- Para consultar datos reales antes de responder: { "type": "CALL_TOOL", "tool": "search_authorized_patient" | "get_patient_clinical_snapshot" | "list_medico_schedule", "args": { "query"?: string, "patientId"?: string, "range"?: "today" | "upcoming" } }\n' +
+  '- Para responder al médico: { "type": "FINAL", "reply": string, "resolvedPatientId"?: string | null, "proposals"?: Array<{ "kind": "NOTE_DRAFT" | "ADDENDUM_DRAFT" | "APPOINTMENT_DRAFT", "patientId": string, "citaId"?: string, "parentNoteId"?: string, "addendumReason"?: string, "originalTextDraft"?: string, "sections"?: { "motivoConsulta"?: string | null, "notaClinica"?: string | null, "examenFisico"?: string | null, "valoracionClinica"?: string | null, "planIndicaciones"?: string | null }, "scheduledAtIso"?: string, "durationMinutes"?: number, "reason"?: string }>, "suggestedFollowUps"?: string[] }';
 
 const DEFAULT_NOTES_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
 
@@ -193,6 +206,20 @@ function getTaskProfile(task: AITask): AITaskProfile {
       fallbackModels: [],
     };
   }
+  if (task === "COPILOT") {
+    return {
+      systemPrompt: COPILOT_SYSTEM_PROMPT,
+      model:
+        (env as any).AI_MODEL_COPILOT ||
+        env.AI_MODEL_VOICE ||
+        env.AI_MODEL_NOTES ||
+        env.OPENROUTER_MODEL ||
+        DEFAULT_NOTES_MODEL,
+      timeoutMs: 18_000,
+      maxRetries: 1,
+      fallbackModels: FALLBACK_MODELS,
+    };
+  }
   return {
     systemPrompt: NOTES_SYSTEM_PROMPT,
     model: env.AI_MODEL_NOTES || env.OPENROUTER_MODEL || DEFAULT_NOTES_MODEL,
@@ -208,8 +235,12 @@ export function isVoiceAIEnabled(): boolean {
   return Boolean(env.AI_MODEL_VOICE);
 }
 
-interface ChatMessage {
-  role: "system" | "user";
+export function isCopilotAIEnabled(): boolean {
+  return Boolean(getOpenJarvisEndpoint() || env.OPENROUTER_API_KEY);
+}
+
+export interface ChatMessage {
+  role: "system" | "user" | "assistant";
   content: string;
 }
 
@@ -637,6 +668,70 @@ Orden de voz:
     );
     return null;
   }
+}
+
+const copilotProposalRawSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("NOTE_DRAFT"),
+    patientId: z.string().min(1),
+    citaId: z.string().optional(),
+    originalTextDraft: z.string().optional(),
+    sections: noteSectionsSchema.partial().optional(),
+  }),
+  z.object({
+    kind: z.literal("ADDENDUM_DRAFT"),
+    patientId: z.string().min(1),
+    parentNoteId: z.string().min(1),
+    addendumReason: z.string().min(1),
+    sections: noteSectionsSchema.partial().optional(),
+  }),
+  z.object({
+    kind: z.literal("APPOINTMENT_DRAFT"),
+    patientId: z.string().min(1),
+    scheduledAtIso: z.string().min(1),
+    durationMinutes: z.number().int().min(15).max(180).optional(),
+    reason: z.string().min(1),
+  }),
+]);
+
+export const copilotModelStepSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("CALL_TOOL"),
+    tool: z.enum([
+      "search_authorized_patient",
+      "get_patient_clinical_snapshot",
+      "list_medico_schedule",
+    ]),
+    args: z
+      .object({
+        query: z.string().optional(),
+        patientId: z.string().optional(),
+        range: z.enum(["today", "upcoming"]).optional(),
+      })
+      .optional()
+      .default({}),
+  }),
+  z.object({
+    type: z.literal("FINAL"),
+    reply: z.string().min(1),
+    resolvedPatientId: z.string().nullish(),
+    proposals: z.array(copilotProposalRawSchema).max(3).optional().default([]),
+    suggestedFollowUps: z.array(z.string().min(1)).max(3).optional().default([]),
+  }),
+]);
+
+export type CopilotModelStep = z.infer<typeof copilotModelStepSchema>;
+
+// Ejecuta un paso del copiloto conversacional usando el transporte OpenJarvis/OpenRouter.
+export async function runCopilotTurn(
+  messages: Array<{ role: "user" | "assistant" | "system"; content: string }>,
+): Promise<CopilotModelStep> {
+  const fullMessages: ChatMessage[] = [
+    { role: "system", content: COPILOT_SYSTEM_PROMPT },
+    ...messages.filter((m) => m.role !== "system"),
+  ];
+  const raw = await callAIProvider(fullMessages, "COPILOT");
+  return parseAIResponse(copilotModelStepSchema, raw);
 }
 
 // Instancia unificada (inyección simple en actions/tests).

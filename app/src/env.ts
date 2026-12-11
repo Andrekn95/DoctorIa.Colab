@@ -18,6 +18,8 @@ export const serverEnvValidationSchema = defineEnvValidationSchema(
     AI_MODEL_NOTES: z.string().optional(),
     // Interpretación de órdenes de voz por IA: desactivada si no se define (se usan reglas).
     AI_MODEL_VOICE: z.string().optional(),
+    // Modelo para el copiloto clínico conversacional (opcional; usa AI_MODEL_VOICE/AI_MODEL_NOTES/OPENROUTER_MODEL).
+    AI_MODEL_COPILOT: z.string().optional(),
     // Soporte para OpenJarvis / Inferencia Local (On-Premise / Edge AI)
     OPENJARVIS_BASE_URL: z.string().optional(),
     OPENJARVIS_MODEL: z.string().optional(),
