@@ -47,6 +47,11 @@ services:
         sync: false
       - key: OPENROUTER_MODEL
         value: "openrouter/free"
+      # CIE-11 (OMS): sin credenciales la búsqueda CIE-11 queda deshabilitada.
+      - key: ICD11_CLIENT_ID
+        sync: false
+      - key: ICD11_CLIENT_SECRET
+        sync: false
       # Solo para staging/demo con datos sintéticos (PAC-NNN). Dejar vacío en producción real.
       - key: RUN_SYNTHETIC_SEED
         sync: false
