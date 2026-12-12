@@ -7,8 +7,10 @@
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conname = 'User_role_exclusivity'
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class r ON r.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = r.relnamespace
+    WHERE c.conname = 'User_role_exclusivity' AND n.nspname = current_schema()
   ) THEN
     ALTER TABLE "User" ADD CONSTRAINT "User_role_exclusivity"
       CHECK (

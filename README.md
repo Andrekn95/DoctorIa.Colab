@@ -82,6 +82,8 @@ La base de datos de staging/producción vive en **Supabase** (compartida con otr
 
 **Aislamiento obligatorio:** al compartir la base con otra aplicación, DoctorIA usa su propio schema de Postgres (`doctoria`) mediante `?schema=doctoria`. Sin esto, tablas genéricas como `User` y la tabla interna `_prisma_migrations` colisionan con la otra app.
 
+> Las migraciones comprueban tipos y constraints con `current_schema()` (nunca con `'public'` ni `pg_type` global). Si se añade una migración idempotente nueva, mantén ese patrón o volverá a saltarse objetos que existan en el schema de la otra app.
+
 Prisma usa **una sola URL** (session pooler, válida para runtime y para `prisma migrate deploy`):
 
 | Variable | Conexión Supabase |

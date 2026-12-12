@@ -14,7 +14,7 @@ DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_type t JOIN pg_namespace n ON t.typnamespace = n.oid
-    WHERE t.typname = 'CitaStatus' AND n.nspname = 'public' AND t.typtype = 'e'
+    WHERE t.typname = 'CitaStatus' AND n.nspname = current_schema() AND t.typtype = 'e'
   ) THEN
     CREATE TYPE "CitaStatus" AS ENUM ('SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'NOT_STARTED');
   END IF;
@@ -25,7 +25,7 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'Cita'
+    WHERE table_schema = current_schema() AND table_name = 'Cita'
       AND column_name = 'status' AND udt_name <> 'CitaStatus'
   ) THEN
     ALTER TABLE "Cita" ALTER COLUMN "status" DROP DEFAULT;
@@ -60,15 +60,30 @@ CREATE INDEX IF NOT EXISTS "VitalSign_patientId_createdAt_idx" ON "VitalSign"("p
 -- AddForeignKey (idempotentes)
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'VitalSign_patientId_fkey') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class r ON r.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = r.relnamespace
+    WHERE c.conname = 'VitalSign_patientId_fkey' AND n.nspname = current_schema()
+  ) THEN
     ALTER TABLE "VitalSign" ADD CONSTRAINT "VitalSign_patientId_fkey"
       FOREIGN KEY ("patientId") REFERENCES "SyntheticPatient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'VitalSign_citaId_fkey') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class r ON r.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = r.relnamespace
+    WHERE c.conname = 'VitalSign_citaId_fkey' AND n.nspname = current_schema()
+  ) THEN
     ALTER TABLE "VitalSign" ADD CONSTRAINT "VitalSign_citaId_fkey"
       FOREIGN KEY ("citaId") REFERENCES "Cita"("id") ON DELETE SET NULL ON UPDATE CASCADE;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'VitalSign_recordedById_fkey') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class r ON r.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = r.relnamespace
+    WHERE c.conname = 'VitalSign_recordedById_fkey' AND n.nspname = current_schema()
+  ) THEN
     ALTER TABLE "VitalSign" ADD CONSTRAINT "VitalSign_recordedById_fkey"
       FOREIGN KEY ("recordedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
   END IF;

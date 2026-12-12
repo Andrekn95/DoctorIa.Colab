@@ -14,7 +14,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS "SyntheticPatient_userId_key" ON "SyntheticPat
 DO $$
 BEGIN
     IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'SyntheticPatient_userId_fkey'
+        SELECT 1 FROM pg_constraint c
+        JOIN pg_class r ON r.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = r.relnamespace
+        WHERE c.conname = 'SyntheticPatient_userId_fkey' AND n.nspname = current_schema()
     ) THEN
         ALTER TABLE "SyntheticPatient" 
         ADD CONSTRAINT "SyntheticPatient_userId_fkey" 
