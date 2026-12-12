@@ -4,11 +4,11 @@
 
 datasource db {
   provider = "postgresql"
-  // Supabase: `url` apunta al transaction pooler (6543, pgbouncer) para runtime.
+  // Supabase: se usa el session pooler (5432) para runtime Y migraciones, por eso
+  // una sola URL basta (soporta search_path, prepared statements y advisory locks).
+  // Si en el futuro se migra el runtime al transaction pooler (6543), añadir entonces
+  // `directUrl = env("DIRECT_URL")` y definir DIRECT_URL en el entorno de despliegue.
   url = env("DATABASE_URL")
-  // `directUrl` (session pooler, 5432) lo usan `prisma migrate` y `db push`.
-  // En local ambos apuntan a la misma instancia de desarrollo.
-  directUrl = env("DIRECT_URL")
 }
 
 generator client {

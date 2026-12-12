@@ -82,21 +82,20 @@ La base de datos de staging/producción vive en **Supabase** (compartida con otr
 
 **Aislamiento obligatorio:** al compartir la base con otra aplicación, DoctorIA usa su propio schema de Postgres (`doctoria`) mediante `?schema=doctoria`. Sin esto, tablas genéricas como `User` y la tabla interna `_prisma_migrations` colisionan con la otra app.
 
-Prisma usa dos URLs:
+Prisma usa **una sola URL** (session pooler, válida para runtime y para `prisma migrate deploy`):
 
-| Variable | Conexión Supabase | Uso |
-|:---|:---|:---|
-| `DATABASE_URL` | **Session pooler** `5432` (`?schema=doctoria&sslmode=require&connection_limit=5`) | Runtime del servidor |
-| `DIRECT_URL` | **Session pooler** `5432` (`?schema=doctoria&sslmode=require`) | `prisma migrate deploy` (`directUrl` en `schema.prisma`) |
+| Variable | Conexión Supabase |
+|:---|:---|
+| `DATABASE_URL` | **Session pooler** `5432` → `...?schema=doctoria&sslmode=require&connection_limit=5` |
 
 1. En el **SQL Editor** de Supabase, crear el schema una sola vez: `create schema if not exists doctoria;`
 2. Copiar las cadenas desde *Project Settings → Database → Connection string* (modo *Session pooler*) y añadir `?schema=doctoria&sslmode=require` (runtime: además `&connection_limit=5`).
 3. En Render, *New → Blueprint* apuntando al repo (`render.yaml`). Rellenar los `sync: false`:
-   - `DATABASE_URL`, `DIRECT_URL` (las de Supabase con `schema=doctoria`)
+   - `DATABASE_URL` (la de Supabase con `schema=doctoria`)
    - `RESEND_API_KEY`, `ADMIN_EMAILS`, `PUBLIC_DIRECTORY_EMAILS`, `OPENROUTER_API_KEY`
    - `RUN_SYNTHETIC_SEED=true` **solo** en staging/demo con datos sintéticos (`PAC-NNN`)
    - `JWT_SECRET` se genera automáticamente.
-4. El `startCommand` aplica `prisma migrate deploy` (por `DIRECT_URL`) y aborta el deploy si falla alguna migración.
+4. El `startCommand` aplica `prisma migrate deploy` (con `DATABASE_URL`) y aborta el deploy si falla alguna migración.
 5. Dominio: `doctoria.linkear.net` → servicio `doctoria-client`; `WASP_SERVER_URL` debe coincidir con el dominio real del servidor (afecta cookies y CORS).
 
 > Notas: `sslmode=require` es obligatorio en Supabase. No uses la conexión directa `db.<ref>.supabase.co` desde Render (es IPv6-only). El **Transaction pooler** (`6543`) ahorra conexiones pero requiere `pgbouncer=true` y no admite advisory locks, así que no se usa para migrar. Wasp 0.25 genera el servidor con `engines.node >= 24.14.1`, por eso `render.yaml` fija `NODE_VERSION=24`.
@@ -145,7 +144,7 @@ docker compose down -v         # detener y borrar la base de datos
 ```
 
 - Cliente: http://localhost:3000 · Servidor: http://localhost:3001.
-- PostgreSQL local: `localhost:5435`, usuario `postgres`, clave `12345`, BD `doctoria` (contenedor `doctoria-db`); es a lo que apunta `app/.env.server` (`DATABASE_URL` y `DIRECT_URL`). El `docker-compose.yml` completo, en cambio, publica la BD en `5434` con `doctoria/doctoria`: si usas ese camino, ajusta ambas variables en `.env.server`.
+- PostgreSQL local: `localhost:5435`, usuario `postgres`, clave `12345`, BD `doctoria` (contenedor `doctoria-db`); es a lo que apunta `app/.env.server` (`DATABASE_URL`). El `docker-compose.yml` completo, en cambio, publica la BD en `5434` con `doctoria/doctoria`: si usas ese camino, ajusta `DATABASE_URL` en `.env.server`.
 - Al arrancar se aplican las migraciones y se carga el seed sintético (`PAC-NNN`). Cuentas demo: `admin@doctoria.com`, `medico1@doctoria.com`, `secretaria@doctoria.com`, `paciente1@doctoria.com` — contraseña `Doctoria2026!`.
 - Variables opcionales (puertos, `OPENROUTER_API_KEY`, `RESEND_API_KEY`, ICD-11): copiar `.env.docker.example` a `.env` en la raíz.
 - Archivos: `docker-compose.yml`, `docker/Dockerfile` (fuera de `app/` porque Wasp anexa `app/Dockerfile` al que genera), `docker/nginx.conf`.

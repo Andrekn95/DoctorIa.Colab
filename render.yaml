@@ -19,14 +19,11 @@ services:
       npm run bundle
     startCommand: cd .wasp/out/server && npm run db-migrate-prod && ( [ "$RUN_SYNTHETIC_SEED" = "true" ] && WASP_DB_SEED_NAME=seedSyntheticClinicalData node --enable-source-maps -r dotenv/config bundle/dbSeed.js || true ) && NODE_ENV=production npm run start
     envVars:
-      # Supabase (Postgres administrado, compartido con otra app):
-      #   DATABASE_URL -> session pooler 5432, ?schema=doctoria&sslmode=require&connection_limit=5
-      #   DIRECT_URL   -> session pooler 5432, ?schema=doctoria&sslmode=require (migraciones)
-      # `prisma migrate deploy` usa DIRECT_URL automáticamente (schema.prisma: directUrl).
+      # Supabase (Postgres administrado, compartido con otra app). Una sola URL:
+      #   session pooler 5432 con ?schema=doctoria&sslmode=require&connection_limit=5
+      # Sirve para runtime y para `prisma migrate deploy`.
       # El schema `doctoria` debe existir antes del primer deploy: create schema if not exists doctoria;
       - key: DATABASE_URL
-        sync: false
-      - key: DIRECT_URL
         sync: false
       - key: JWT_SECRET
         generateValue: true
