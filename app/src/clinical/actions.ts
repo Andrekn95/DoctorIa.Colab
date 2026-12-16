@@ -1906,7 +1906,7 @@ const manageCitaInputSchema = z.object({
     .object({
       medicoId: z.string().min(1).optional(),
       patientId: z.string().min(1).optional(),
-      scheduledAt: z.coerce.date().optional(),
+      scheduledAt: z.date().optional(),
       durationMinutes: z.number().int().min(5).max(240).optional(),
       status: z.string().optional(),
       reason: z.string().max(500).nullable().optional(),
