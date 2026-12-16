@@ -30,6 +30,7 @@ export function getAllowedOrigins(): string[] {
 
   const exactOrigins = [
     "https://doctoria-client.onrender.com",
+    "https://doctoria-client-0pwx.onrender.com",
     "https://doctoria.linkear.net",
     "https://doctoria-server.onrender.com",
     process.env.WASP_WEB_CLIENT_URL,
