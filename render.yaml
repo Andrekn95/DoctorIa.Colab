@@ -31,6 +31,10 @@ services:
         value: "https://doctoria-server.onrender.com"
       - key: WASP_WEB_CLIENT_URL
         value: "https://doctoria.linkear.net"
+      # Orígenes adicionales permitidos por CORS (separados por coma). Necesario
+      # cuando el static site se abre por su URL de Render además del dominio custom.
+      - key: EXTRA_ALLOWED_ORIGINS
+        sync: false
       # Configuración de cookies para cross-origin (subdominios diferentes en Render)
       - key: WASP_SESSION_COOKIE_SAME_SITE
         value: "none"

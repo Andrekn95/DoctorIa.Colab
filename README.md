@@ -95,10 +95,16 @@ Prisma usa **una sola URL** (session pooler, válida para runtime y para `prisma
 3. En Render, *New → Blueprint* apuntando al repo (`render.yaml`). Rellenar los `sync: false`:
    - `DATABASE_URL` (la de Supabase con `schema=doctoria`)
    - `RESEND_API_KEY`, `ADMIN_EMAILS`, `PUBLIC_DIRECTORY_EMAILS`, `OPENROUTER_API_KEY`
+   - `ICD11_CLIENT_ID`, `ICD11_CLIENT_SECRET`
+   - `EXTRA_ALLOWED_ORIGINS` (opcional, ver nota de CORS)
    - `RUN_SYNTHETIC_SEED=true` **solo** en staging/demo con datos sintéticos (`PAC-NNN`)
    - `JWT_SECRET` se genera automáticamente.
 4. El `startCommand` aplica `prisma migrate deploy` (con `DATABASE_URL`) y aborta el deploy si falla alguna migración.
 5. Dominio: `doctoria.linkear.net` → servicio `doctoria-client`; `WASP_SERVER_URL` debe coincidir con el dominio real del servidor (afecta cookies y CORS).
+
+> **CORS:** el servidor solo devuelve `Access-Control-Allow-Origin` para `WASP_WEB_CLIENT_URL` (y una lista fija de dominios onrender/linkear). Si el navegador abre el cliente por otra URL (por ejemplo la URL `*.onrender.com` del static site mientras el dominio custom no apunta a él), las llamadas fallan con 403 y el login no persiste. Añade ese origen exacto (sin barra final) a `EXTRA_ALLOWED_ORIGINS`, separado por comas si hay varios. Lo mismo aplica al WebSocket de Socket.IO, que usa `WASP_WEB_CLIENT_URL`.
+>
+> **Un solo par de servicios:** re-aplicar el blueprint cuando ya existen `doctoria-server`/`doctoria-client` crea duplicados con sufijo (`-afuj`, `-0pwx`). Usa un único par y borra los duplicados; si no, el dominio puede quedar enlazado a un static site viejo sin redeplegar.
 
 > Notas: `sslmode=require` es obligatorio en Supabase. No uses la conexión directa `db.<ref>.supabase.co` desde Render (es IPv6-only). El **Transaction pooler** (`6543`) ahorra conexiones pero requiere `pgbouncer=true` y no admite advisory locks, así que no se usa para migrar. Wasp 0.25 genera el servidor con `engines.node >= 24.14.1`, por eso `render.yaml` fija `NODE_VERSION=24`.
 

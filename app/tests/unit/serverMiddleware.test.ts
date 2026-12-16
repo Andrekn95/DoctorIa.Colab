@@ -410,5 +410,38 @@ describe("serverMiddleware — Límite de tasa, CORS y Anti-Falsificación", () 
       expect(maliciousReq.getHeaders()["access-control-allow-origin"]).toBeUndefined();
       expect(maliciousReq.getHeaders()["vary"]).toBe("Origin");
     });
+
+    it("acepta orígenes adicionales declarados en EXTRA_ALLOWED_ORIGINS", () => {
+      const previous = process.env.EXTRA_ALLOWED_ORIGINS;
+      process.env.EXTRA_ALLOWED_ORIGINS =
+        "https://doctoria-client-0pwx.onrender.com, https://staging.linkear.net/";
+
+      try {
+        const allowedOrigins = getAllowedOrigins();
+
+        expect(allowedOrigins).toContain(
+          "https://doctoria-client-0pwx.onrender.com",
+        );
+        expect(allowedOrigins).toContain("https://staging.linkear.net");
+
+        const allowedReq = createMockReqRes({
+          headers: { origin: "https://doctoria-client-0pwx.onrender.com" },
+        });
+        const configuredMap = serverMiddlewareFn(new Map());
+        const corsMiddleware = configuredMap.get("cors")!;
+
+        corsMiddleware(allowedReq.req, allowedReq.res, allowedReq.next);
+
+        expect(
+          allowedReq.getHeaders()["access-control-allow-origin"],
+        ).toBe("https://doctoria-client-0pwx.onrender.com");
+      } finally {
+        if (previous === undefined) {
+          delete process.env.EXTRA_ALLOWED_ORIGINS;
+        } else {
+          process.env.EXTRA_ALLOWED_ORIGINS = previous;
+        }
+      }
+    });
   });
 });

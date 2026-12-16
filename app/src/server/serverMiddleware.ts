@@ -22,11 +22,18 @@ export function resetTrustProxyFlagForTesting(): void {
 export function getAllowedOrigins(): string[] {
   const isProduction = process.env.NODE_ENV === "production";
 
+  // Orígenes extra separados por coma: staging, dominio en migración o la URL
+  // de Render del static site mientras el dominio custom no apunta a él.
+  const extraOrigins = (process.env.EXTRA_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((u) => u.trim());
+
   const exactOrigins = [
     "https://doctoria-client.onrender.com",
     "https://doctoria.linkear.net",
     "https://doctoria-server.onrender.com",
     process.env.WASP_WEB_CLIENT_URL,
+    ...extraOrigins,
   ]
     .filter((u): u is string => Boolean(u))
     .map((u) => u.replace(/\/$/, ""));
