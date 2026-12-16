@@ -28,9 +28,9 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: WASP_SERVER_URL
-        value: "https://doctoria-server.onrender.com"
+        value: "https://doctoria-server-afuj.onrender.com"
       - key: WASP_WEB_CLIENT_URL
-        value: "https://doctoria.linkear.net"
+        value: "https://doctoria-client-0pwx.onrender.com"
       # Orígenes adicionales permitidos por CORS (separados por coma). Necesario
       # cuando el static site se abre por su URL de Render además del dominio custom.
       - key: EXTRA_ALLOWED_ORIGINS
@@ -79,7 +79,7 @@ services:
     staticPublishPath: .wasp/out/web-app/build
     envVars:
       - key: REACT_APP_API_URL
-        value: "https://doctoria-server.onrender.com"
+        value: "https://doctoria-server-afuj.onrender.com"
       - key: NODE_VERSION
         value: "24"
     routes:
