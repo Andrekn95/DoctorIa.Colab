@@ -152,13 +152,7 @@ docker compose down -v         # detener y borrar la base de datos
 ```
 
 - Cliente: http://localhost:3000 · Servidor: http://localhost:3001.
-- PostgreSQL local: `localhost:5435`, usuario `postgres`, clave `12345`, BD `doctoria` (contenedor `doctoria-db`); es a lo que apunta `app/.env.server` (`DATABASE_URL`). El `docker-compose.yml` completo, en cambio, publica la BD en `5434` con `doctoria/doctoria`: si usas ese camino, ajusta `DATABASE_URL` en `.env.server`.
-- Al arrancar se aplican las migraciones y se carga el seed sintético (`PAC-NNN`). Cuentas demo: `admin@doctoria.com`, `medico1@doctoria.com`, `secretaria@doctoria.com`, `paciente1@doctoria.com` — contraseña `Doctoria2026!`.
-- Variables opcionales (puertos, `OPENROUTER_API_KEY`, `RESEND_API_KEY`, ICD-11): copiar `.env.docker.example` a `.env` en la raíz.
-- Archivos: `docker-compose.yml`, `docker/Dockerfile` (fuera de `app/` porque Wasp anexa `app/Dockerfile` al que genera), `docker/nginx.conf`.
-- Solo para uso local/demo con datos sintéticos; el despliegue de producción sigue siendo `render.yaml`.
 
----
 
 ## 7. Estado Actual (dic-2026)
 
