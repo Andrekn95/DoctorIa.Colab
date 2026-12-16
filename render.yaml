@@ -51,6 +51,9 @@ services:
         sync: false
       - key: OPENROUTER_MODEL
         value: "openrouter/free"
+      # Modelo para tareas de voz (interpretación de órdenes y conversatorio).
+      - key: AI_MODEL_VOICE
+        value: "openrouter/free"
       # CIE-11 (OMS): sin credenciales la búsqueda CIE-11 queda deshabilitada.
       - key: ICD11_CLIENT_ID
         sync: false
