@@ -901,8 +901,8 @@ export const adminGetPatients: AdminGetPatients<
 
 const getAgendaInputSchema = z.object({
   medicoId: z.string().optional(),
-  from: z.coerce.date().optional(),
-  to: z.coerce.date().optional(),
+  from: z.date().optional(),
+  to: z.date().optional(),
 });
 
 type GetAgendaInput = z.infer<typeof getAgendaInputSchema>;
@@ -1089,8 +1089,25 @@ export const getAgenda: GetAgenda<GetAgendaInput, GetAgendaOutput> = async (
 
   // Los valores se devuelven como JSON plano (fechas en ISO): evita fallos de
   // serializacion superjson observados en produccion con filas reales.
-  return JSON.parse(JSON.stringify({
-    citas: citas as AgendaCita[],
+  // Se mapean manualmente para asegurar compatibilidad con el cliente.
+  const clonedCitas = citas.map((cita: any) => ({
+    ...cita,
+    scheduledAt: cita.scheduledAt ? new Date(cita.scheduledAt) : new Date(),
+    patient: cita.patient
+      ? {
+          ...cita.patient,
+        }
+      : { id: "", syntheticId: "", firstName: "", lastName: "" },
+    medico: cita.medico
+      ? {
+          ...cita.medico,
+          fullName: cita.medico.fullName ?? null,
+          email: cita.medico.email ?? null,
+        }
+      : { id: "", fullName: null, email: null },
+  }));
+  return {
+    citas: clonedCitas as AgendaCita[],
     currentStatus,
     metrics: {
       pacientesAtendidos,
@@ -1098,7 +1115,7 @@ export const getAgenda: GetAgenda<GetAgendaInput, GetAgendaOutput> = async (
       citasHoy,
       citasCompletadasHoy,
     },
-  })) as GetAgendaOutput;
+  } as GetAgendaOutput;
 };
 
 // ---------------------------------------------------------------------------
