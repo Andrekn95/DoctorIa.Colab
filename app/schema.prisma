@@ -536,3 +536,23 @@ model Prescription {
   @@index([citaId])
   @@index([clinicalNoteId])
 }
+
+// ─────────────── GOOGLE CALENDAR CONEXIÓN OAuth2 ───────────────
+// Almacena tokens de acceso y refresh de Google Calendar por usuario médico.
+// Permite crear/actualizar/eliminar eventos en Google Calendar desde DoctorIA.
+model GoogleCalendarConnection {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+
+  accessToken  String  // Token de acceso cifrado (en producción cifrar antes de guardar)
+  refreshToken String? // Token de refresco para obtener nuevos access token
+  expiresAt    DateTime? // Momento de expiración del access token
+  calendarId   String?   // ID del calendario de Google (default: 'primary')
+  isConnected  Boolean   @default(false) // Indica si la conexión está activa
+
+  @@index([userId])
+}

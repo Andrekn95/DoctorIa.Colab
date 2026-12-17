@@ -74,6 +74,14 @@ import {
   saveConsultationRecord,
 } from "./consultation" with { type: "ref" };
 import { askClinicalCopilot } from "./copilot" with { type: "ref" };
+import {
+  getGoogleCalendarAuthUrl,
+  googleCalendarCallback,
+  syncCitaToGoogleCalendar,
+  deleteGoogleCalendarEvent,
+  listGoogleCalendarEvents,
+  getGoogleCalendarConnectionStatus,
+} from "./googleCalendar" with { type: "ref" };
 import { ClinicalConsultationPage } from "./pages/ClinicalConsultationPage" with { type: "ref" };
 import { ClinicalAdminPage } from "./pages/ClinicalAdminPage" with { type: "ref" };
 import { ClinicalAgendaPage } from "./pages/ClinicalAgendaPage" with { type: "ref" };
@@ -342,6 +350,24 @@ export const clinicalSpec: Spec = [
       "Cita",
       "AuditLog",
     ],
+  }),
+  action(getGoogleCalendarAuthUrl, {
+    entities: ["User"],
+  }),
+  action(googleCalendarCallback, {
+    entities: ["User", "GoogleCalendarConnection"],
+  }),
+  action(syncCitaToGoogleCalendar, {
+    entities: ["User", "Cita", "SyntheticPatient", "GoogleCalendarConnection"],
+  }),
+  action(deleteGoogleCalendarEvent, {
+    entities: ["User", "Cita", "GoogleCalendarConnection"],
+  }),
+  query(listGoogleCalendarEvents, {
+    entities: ["User", "GoogleCalendarConnection"],
+  }),
+  query(getGoogleCalendarConnectionStatus, {
+    entities: ["User", "GoogleCalendarConnection"],
   }),
 
   // Rutas / páginas clínicas

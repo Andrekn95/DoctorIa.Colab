@@ -31,5 +31,9 @@ export const serverEnvValidationSchema = defineEnvValidationSchema(
     PUBLIC_DIRECTORY_EMAILS: z.string().optional(),
     // Observabilidad: Sentry es opcional. Sin DSN se usa solo logging JSON.
     SENTRY_SERVER_DSN: z.string().optional(),
+    // Google Calendar OAuth2 / API (integración técnica real, no solo enlaces).
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+    GOOGLE_CALENDAR_REDIRECT_URI: z.string().optional(),
   }),
 );

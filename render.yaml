@@ -63,6 +63,15 @@ services:
       - key: RUN_SYNTHETIC_SEED
         value: "true"
         sync: false
+      # Google Calendar OAuth2 / API (integración técnica real).
+      # Obtener credenciales en: https://console.cloud.google.com/
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALENDAR_REDIRECT_URI
+        value: "https://doctoria-server-afuj.onrender.com/api/auth/google-calendar/callback"
+        sync: false
       # Wasp 0.25 genera el servidor con engines.node >= 24.14.1 (engineStrict).
       - key: NODE_VERSION
         value: "24"
