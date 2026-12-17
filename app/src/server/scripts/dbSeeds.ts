@@ -123,7 +123,7 @@ const SYNTHETIC_PATIENTS = [
   {
     syntheticId: "PAC-007",
     firstName: "Carmen",
-    lastName": "Rojas",
+    lastName: "Rojas",
     birthDate: new Date("1982-05-22"),
     sex: "F",
     documento: "0912345678",
@@ -133,7 +133,7 @@ const SYNTHETIC_PATIENTS = [
   {
     syntheticId: "PAC-008",
     firstName: "Carlos Eduardo",
-    lastName": "Morales",
+    lastName: "Morales",
     birthDate: new Date("1973-01-15"),
     sex: "M",
     documento: "1709876543",
@@ -143,7 +143,7 @@ const SYNTHETIC_PATIENTS = [
   {
     syntheticId: "PAC-009",
     firstName: "María Fernanda",
-    lastName": "Jaramillo",
+    lastName: "Jaramillo",
     birthDate: new Date("1988-10-09"),
     sex: "F",
     documento: "0956789012",
@@ -153,7 +153,7 @@ const SYNTHETIC_PATIENTS = [
   {
     syntheticId: "PAC-010",
     firstName: "Kevin Alexander",
-    lastName": "Simbaña",
+    lastName: "Simbaña",
     birthDate: new Date("1992-06-14"),
     sex: "M",
     documento: "1812345678",
@@ -163,7 +163,7 @@ const SYNTHETIC_PATIENTS = [
   {
     syntheticId: "PAC-011",
     firstName: "Ana Lucía",
-    lastName": "Benalcázar",
+    lastName: "Benalcázar",
     birthDate: new Date("1976-03-31"),
     sex: "F",
     documento: "0112345678",
@@ -173,7 +173,7 @@ const SYNTHETIC_PATIENTS = [
   {
     syntheticId: "PAC-012",
     firstName: "Jorge Leonardo",
-    lastName": "Minda",
+    lastName: "Minda",
     birthDate: new Date("1985-11-20"),
     sex: "M",
     documento: "1722334455",
@@ -183,7 +183,7 @@ const SYNTHETIC_PATIENTS = [
   {
     syntheticId: "PAC-013",
     firstName: "Carlos",
-    lastName": "Torres",
+    lastName: "Torres",
     birthDate: new Date("1990-07-07"),
     sex: "M",
     documento: "0933445566",
