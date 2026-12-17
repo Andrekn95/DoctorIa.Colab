@@ -637,6 +637,7 @@ function SecretaryView({
   busyCitaId,
   onNewCita,
   onUpdateCitaStatus,
+  onConfirmCita,
   onPrint,
   onDone,
 }: {
