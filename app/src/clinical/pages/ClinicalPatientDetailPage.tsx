@@ -660,6 +660,8 @@ function SecretaryView({
   onPrint: (id: string) => void;
   onDone: () => void;
 }) {
+  const [approvedCitaIds, setApprovedCitaIds] = useState<string[]>([]);
+
   const activeCita =
     (citas ?? []).find((c: any) => c.status === "SCHEDULED") ||
     (citas ?? []).find((c: any) => c.status === "IN_PROGRESS") ||
@@ -789,17 +791,18 @@ function SecretaryView({
                         <XCircle className="size-3.5" />
                         Cancelar cita
                       </Button>
-                      {!cita.secretaryId && (
+                      {!cita.secretaryId && !approvedCitaIds.includes(cita.id) && (
                         <Button
                           size="sm"
                           disabled={busyCitaId === cita.id}
-                          onClick={() =>
+                          onClick={() => {
+                            setApprovedCitaIds([...approvedCitaIds, cita.id]);
                             onConfirmCita(
                               cita.id,
                               `${cita.patient?.firstName ?? ""} ${cita.patient?.lastName ?? ""}`,
                               cita.medico?.fullName ?? cita.medico?.username ?? "Médico",
-                            )
-                          }
+                            );
+                          }}
                           className="gap-1 text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-sm"
                         >
                           <CheckCircle2 className="size-3.5" />
