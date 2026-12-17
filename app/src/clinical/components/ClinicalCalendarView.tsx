@@ -92,14 +92,14 @@ export function ClinicalCalendarView({
       const start = new Date(cita.scheduledAt);
       const end = new Date(start.getTime() + (cita.durationMinutes || 30) * 60_000);
       const ics = generateIcsFile({
-        summary: `Cita Médica - ${cita.patient.firstName} ${cita.patient.lastName} (${cita.patient.syntheticId})`,
-        description: `Consulta médica programada en DoctorIA.\nPaciente: ${cita.patient.firstName} ${cita.patient.lastName}\nMotivo: ${cita.reason || "Consulta médica general"}`,
+        summary: `Cita Médica - ${cita.patient?.firstName ?? ""} ${cita.patient?.lastName ?? ""} (${cita.patient?.syntheticId ?? ""})`,
+        description: `Consulta médica programada en DoctorIA.\nPaciente: ${cita.patient?.firstName ?? ""} ${cita.patient?.lastName ?? ""}\nMotivo: ${cita.reason || "Consulta médica general"}`,
         location: "Consultorio Médico - DoctorIA",
         startTime: start,
         endTime: end,
         organizer: cita.medico?.fullName || "DoctorIA",
       });
-      downloadIcsFile(`cita-${cita.patient.syntheticId}-${start.toISOString().slice(0, 10)}.ics`, ics);
+      downloadIcsFile(`cita-${cita.patient?.syntheticId ?? "sin-id"}-${start.toISOString().slice(0, 10)}.ics`, ics);
       toast({
         title: "Calendario descargado",
         description: "El archivo .ics de la cita fue guardado con éxito.",
@@ -154,7 +154,7 @@ export function ClinicalCalendarView({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-foreground truncate">
-                          {cita.patient.firstName} {cita.patient.lastName} ({cita.patient.syntheticId})
+                          {cita.patient?.firstName ?? ""} {cita.patient?.lastName ?? ""} ({cita.patient?.syntheticId ?? ""})
                         </span>
                         <CitaBadge status={cita.status} />
                       </div>
@@ -248,10 +248,10 @@ export function ClinicalCalendarView({
                         </span>
                       </div>
                       <p className="font-medium text-foreground truncate mt-0.5">
-                        {cita.patient.firstName} {cita.patient.lastName}
+                        {cita.patient?.firstName ?? ""} {cita.patient?.lastName ?? ""}
                       </p>
                       <p className="text-[10px] text-muted-foreground truncate">
-                        {cita.patient.syntheticId}
+                        {cita.patient?.syntheticId}
                       </p>
                     </div>
                   ))}
@@ -361,9 +361,9 @@ export function ClinicalCalendarView({
                       key={c.id}
                       onClick={(e) => handleCitaClick(c, e)}
                       className={`truncate rounded px-1.5 py-0.5 text-[10px] font-medium border hover:scale-[1.02] transition-transform ${getCitaStatusColor(c.status)}`}
-                      title={`${c.patient.firstName} ${c.patient.lastName} - ${new Date(c.scheduledAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+                      title={`${c.patient?.firstName ?? ""} ${c.patient?.lastName ?? ""} - ${new Date(c.scheduledAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
                     >
-                      {new Date(c.scheduledAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} {c.patient.firstName}
+                      {new Date(c.scheduledAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} {c.patient?.firstName ?? ""}
                     </div>
                   ))}
                   {dayCitas.length > 2 && (
