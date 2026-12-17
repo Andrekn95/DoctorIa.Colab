@@ -11,6 +11,7 @@ import {
   manageCitaByMedico,
   deleteEpicrisis,
   getPrintableEpicrises,
+  confirmPatientAppointment,
 } from "wasp/client/operations";
 import { useAuth } from "wasp/client/auth";
 import {
@@ -31,6 +32,7 @@ import {
   ShieldAlert,
   Trash2,
   XCircle,
+  CheckCircle2,
 } from "lucide-react";
 import { Card, CardContent } from "../../client/components/ui/card";
 import { Button } from "../../client/components/ui/button";
@@ -104,6 +106,7 @@ function ClinicalPatientDetailPageContent() {
   const updateStatusFn = useAction(updateCitaStatus);
   const manageCitaByMedicoFn = useAction(manageCitaByMedico);
   const deleteEpicrisisFn = useAction(deleteEpicrisis);
+  const confirmPatientAppointmentFn = useAction(confirmPatientAppointment);
   const { confirm, ConfirmDialog } = useConfirm();
 
   const isSecretariaView = !!(
@@ -278,6 +281,34 @@ function ClinicalPatientDetailPageContent() {
     }
   };
 
+  const handleConfirmCita = async (
+    citaId: string,
+    patientName: string,
+    doctorName: string,
+  ) => {
+    const ok = await confirm({
+      title: "¿Aprobar solicitud de cita?",
+      description: `Se validará la solicitud de ${patientName} y se asignará el médico formalmente.`,
+      confirmText: "Sí, aprobar",
+    });
+    if (!ok) return;
+
+    setBusyCitaId(citaId);
+    try {
+      await confirmPatientAppointmentFn({ citaId });
+      toast({ title: `Solicitud de ${patientName} aprobada` });
+      await refetch();
+    } catch (err: any) {
+      toast({
+        title: "No se pudo aprobar la cita",
+        description: err?.message,
+        variant: "destructive",
+      });
+    } finally {
+      setBusyCitaId(null);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <WaspRouterLink
@@ -316,6 +347,7 @@ function ClinicalPatientDetailPageContent() {
           busyCitaId={busyCitaId}
           onNewCita={() => setShowNewCita(true)}
           onUpdateCitaStatus={handleUpdateCitaStatus}
+          onConfirmCita={handleConfirmCita}
           onPrint={(id) => setPrintEpicrisisId(id)}
           onDone={() => refetch()}
         />
@@ -619,6 +651,11 @@ function SecretaryView({
     status: string,
     label: string,
   ) => Promise<void>;
+  onConfirmCita: (
+    citaId: string,
+    patientName: string,
+    doctorName: string,
+  ) => Promise<void>;
   onPrint: (id: string) => void;
   onDone: () => void;
 }) {
@@ -751,6 +788,23 @@ function SecretaryView({
                         <XCircle className="size-3.5" />
                         Cancelar cita
                       </Button>
+                      {!cita.secretaryId && (
+                        <Button
+                          size="sm"
+                          disabled={busyCitaId === cita.id}
+                          onClick={() =>
+                            onConfirmCita(
+                              cita.id,
+                              `${cita.patient?.firstName ?? ""} ${cita.patient?.lastName ?? ""}`,
+                              cita.medico?.fullName ?? cita.medico?.username ?? "Médico",
+                            )
+                          }
+                          className="gap-1 text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-sm"
+                        >
+                          <CheckCircle2 className="size-3.5" />
+                          Aprobar
+                        </Button>
+                      )}
                     </>
                   )}
 
