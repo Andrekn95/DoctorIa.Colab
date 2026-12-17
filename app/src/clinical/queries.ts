@@ -944,52 +944,74 @@ export const getAgenda: GetAgenda<GetAgendaInput, GetAgendaOutput> = async (
   rawArgs,
   context,
 ) => {
-  // Secretaria consulta la agenda global junto a admin/médico (R2 activo).
-  const authUser = ensureRole(context.user, "admin", "medico", "secretaria");
-  const isMedico = getActiveClinicalRole(authUser) === "medico";
+  try {
+    // Secretaria consulta la agenda global junto a admin/médico (R2 activo).
+    const authUser = ensureRole(context.user, "admin", "medico", "secretaria");
+    const isMedico = getActiveClinicalRole(authUser) === "medico";
 
-  const { medicoId, from, to } = ensureArgsSchemaOrThrowHttpError(
-    getAgendaInputSchema,
-    rawArgs,
-  );
+    const args = ensureArgsSchemaOrThrowHttpError(
+      getAgendaInputSchema,
+      rawArgs,
+    );
 
-  const role = getActiveClinicalRole(authUser);
-  const isMedicoUser = role === "medico";
-  const scopeMedicoId = isMedicoUser ? authUser.id : medicoId;
+    const role = getActiveClinicalRole(authUser);
+    const isMedicoUser = role === "medico";
+    const scopeMedicoId = isMedicoUser ? authUser.id : args.medicoId;
 
-  const now = new Date();
-  const fromDate = from ?? new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-  const toDate = to ?? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const now = new Date();
+    const fromDate = args.from ?? new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+    const toDate = args.to ?? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-  const where = {
-    ...(scopeMedicoId ? { medicoId: scopeMedicoId } : {}),
-    scheduledAt: { gte: fromDate, lte: toDate },
-  };
+    const where = {
+      ...(scopeMedicoId ? { medicoId: scopeMedicoId } : {}),
+      scheduledAt: { gte: fromDate, lte: toDate },
+    };
 
-  const citas = await context.entities.Cita.findMany({
-    where,
-    orderBy: { scheduledAt: "asc" },
-    include: {
-      patient: {
-        select: {
-          id: true,
-          syntheticId: true,
-          firstName: true,
-          lastName: true,
+    console.log("getAgenda: Executing query with:", { scopeMedicoId, fromDate, toDate });
+    
+    // Solo seleccionar las columnas necesarias - evitar incluir relaciones que pueden fallar
+    const citas = await context.entities.Cita.findMany({
+      where,
+      orderBy: { scheduledAt: "asc" },
+      select: {
+        id: true,
+        scheduledAt: true,
+        durationMinutes: true,
+        status: true,
+        patientId: true,
+        medicoId: true,
+        secretaryId: true,
+        reason: true,
+        reminderSentAt: true,
+        reminderStatus: true,
+        patient: {
+          select: {
+            id: true,
+            syntheticId: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+        medico: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
         },
       },
-      medico: { select: { id: true, fullName: true, email: true } },
-    },
-  });
+    });
 
-  const statusRef = { SCHEDULED: "SCHEDULED", IN_PROGRESS: "IN_PROGRESS" };
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
+    console.log("getAgenda: Found", citas.length, "citas");
 
-  const currentStatus = citas.some((c: any) => c.status === "IN_PROGRESS")
-    ? ("EN_CITA" as const)
-    : ("DESOCUPADO" as const);
+    const statusRef = { SCHEDULED: "SCHEDULED", IN_PROGRESS: "IN_PROGRESS" };
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
+
+    const currentStatus = citas.some((c: any) => c.status === "IN_PROGRESS")
+      ? ("EN_CITA" as const)
+      : ("DESOCUPADO" as const);
 
   let pacientesAtendidos = 0;
   let atencionesHoy = 0;
@@ -1116,6 +1138,10 @@ export const getAgenda: GetAgenda<GetAgendaInput, GetAgendaOutput> = async (
       citasCompletadasHoy,
     },
   } as GetAgendaOutput;
+  } catch (error) {
+    console.error("getAgenda ERROR:", error);
+    throw new HttpError(500, `Error en getAgenda: ${error instanceof Error ? error.message : "Error desconocido"}`);
+  }
 };
 
 // ---------------------------------------------------------------------------

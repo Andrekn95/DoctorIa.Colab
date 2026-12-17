@@ -3,29 +3,57 @@
 
 SET search_path TO doctoria;
 
--- ─── 1. Asegurar que la tabla Cita existe con todos los campos ───
-CREATE TABLE IF NOT EXISTS "Cita" (
-    "id" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    "medicoId" TEXT NOT NULL,
-    "patientId" TEXT NOT NULL,
-    "scheduledAt" TIMESTAMP(3) NOT NULL,
-    "durationMinutes" INTEGER NOT NULL DEFAULT 30,
-    "status" TEXT NOT NULL DEFAULT 'SCHEDULED',
-    "reason" TEXT,
-    "secretaryId" TEXT,
-    "familiarDependienteId" TEXT,
-    "reminderSentAt" TIMESTAMP(3),
-    "reminderStatus" TEXT,
-
-    CONSTRAINT "Cita_pkey" PRIMARY KEY ("id")
+-- ─── 1. Asegurar que el enum citastatus existe (lowercase para Evitar problemas de case) ───
+DROP TYPE IF EXISTS "citastatus" CASCADE;
+CREATE TYPE "citastatus" AS ENUM (
+    'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'NOT_STARTED'
 );
 
--- ─── 2. Crear índices si no existen ───
-CREATE INDEX IF NOT EXISTS "Cita_medicoId_scheduledAt_idx" ON "Cita"("medicoId", "scheduledAt");
-CREATE INDEX IF NOT EXISTS "Cita_patientId_scheduledAt_idx" ON "Cita"("patientId", "scheduledAt");
-CREATE INDEX IF NOT EXISTS "Cita_status_scheduledAt_idx" ON "Cita"("status", "scheduledAt");
+-- ─── 2. Verificar si la columna status es TEXT (necesitamos migrarla) ───
+DO $$
+DECLARE
+    col_data_type TEXT;
+BEGIN
+    SELECT data_type INTO col_data_type
+    FROM information_schema.columns
+    WHERE table_name = 'Cita' AND column_name = 'status';
+    
+    -- Si es text, necesitamos migrar
+    IF col_data_type = 'text' THEN
+        -- 2.1. Eliminar todas las FK que apuntan a Cita
+        ALTER TABLE "AuditLog" DROP CONSTRAINT IF EXISTS "AuditLog_citaId_fkey";
+        ALTER TABLE "PreClinicalRecord" DROP CONSTRAINT IF EXISTS "PreClinicalRecord_citaId_fkey";
+        ALTER TABLE "Prescription" DROP CONSTRAINT IF EXISTS "Prescription_citaId_fkey";
+        ALTER TABLE "ClinicalNote" DROP CONSTRAINT IF EXISTS "ClinicalNote_citaId_fkey";
+        
+        -- 2.2. Añadir columna nueva con tipo ENUM
+        ALTER TABLE "Cita" ADD COLUMN "status_new" "citastatus";
+        
+        -- 2.3. Convertir valores existentes
+        ALTER TABLE "Cita" ALTER COLUMN "status_new" SET DEFAULT 'SCHEDULED';
+        
+        -- 2.4. Actualizar valores
+        UPDATE "Cita" SET "status_new" = "status"::citastatus WHERE "status" IS NOT NULL;
+        UPDATE "Cita" SET "status_new" = 'SCHEDULED' WHERE "status_new" IS NULL;
+        
+        -- 2.5. Eliminar columna old y renombrar new
+        ALTER TABLE "Cita" DROP COLUMN "status";
+        ALTER TABLE "Cita" RENAME COLUMN "status_new" TO "status";
+        
+        -- 2.6. Restablecer DEFAULT
+        ALTER TABLE "Cita" ALTER COLUMN "status" SET DEFAULT 'SCHEDULED';
+        
+        -- 2.7. Recrear las FK
+        ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_citaId_fkey" 
+            FOREIGN KEY ("citaId") REFERENCES "Cita"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+        ALTER TABLE "PreClinicalRecord" ADD CONSTRAINT "PreClinicalRecord_citaId_fkey" 
+            FOREIGN KEY ("citaId") REFERENCES "Cita"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+        ALTER TABLE "Prescription" ADD CONSTRAINT "Prescription_citaId_fkey" 
+            FOREIGN KEY ("citaId") REFERENCES "Cita"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+        ALTER TABLE "ClinicalNote" ADD CONSTRAINT "ClinicalNote_citaId_fkey" 
+            FOREIGN KEY ("citaId") REFERENCES "Cita"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+END $$;
 
 -- ─── 3. Añadir columnas que faltan (si no existen) ───
 DO $$
@@ -47,7 +75,12 @@ BEGIN
     END IF;
 END $$;
 
--- ─── 4. Crear referencias foráneas si no existen ───
+-- ─── 4. Crear índices si no existen ───
+CREATE INDEX IF NOT EXISTS "Cita_medicoId_scheduledAt_idx" ON "Cita"("medicoId", "scheduledAt");
+CREATE INDEX IF NOT EXISTS "Cita_patientId_scheduledAt_idx" ON "Cita"("patientId", "scheduledAt");
+CREATE INDEX IF NOT EXISTS "Cita_status_scheduledAt_idx" ON "Cita"("status", "scheduledAt");
+
+-- ─── 5. Crear referencias foraneas si no existen ───
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -73,8 +106,15 @@ BEGIN
         ALTER TABLE "Cita" ADD CONSTRAINT "Cita_secretaryId_fkey" 
         FOREIGN KEY ("secretaryId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
     END IF;
-    
-    IF NOT EXISTS (
+END $$;
+
+-- ─── 6. Verificar columna familiarDependienteId en Cita ───
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_name = 'Cita' AND column_name = 'familiarDependienteId'
+    ) AND NOT EXISTS (
         SELECT 1 FROM pg_constraint 
         WHERE conname = 'Cita_familiarDependienteId_fkey'
     ) THEN
@@ -83,7 +123,7 @@ BEGIN
     END IF;
 END $$;
 
--- ─── 5. Agregar columna citaId a AuditLog si no existe ───
+-- ─── 7. Agregar columna citaId a AuditLog si no existe ───
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'AuditLog' AND column_name = 'citaId') THEN
@@ -96,39 +136,6 @@ BEGIN
             ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_citaId_fkey" 
             FOREIGN KEY ("citaId") REFERENCES "Cita"("id") ON DELETE SET NULL ON UPDATE CASCADE;
         END IF;
-    END IF;
-END $$;
-
--- ─── 6. Verificar que el enum CitaStatus existe ───
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_type t
-        JOIN pg_namespace n ON n.oid = t.typnamespace
-        WHERE t.typname = 'CitaStatus' AND n.nspname = current_schema()
-    ) THEN
-        CREATE TYPE "CitaStatus" AS ENUM (
-            'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'NOT_STARTED'
-        );
-    END IF;
-END $$;
-
--- ─── 7. Actualizar columna status a tipo ENUM si es string ───
-DO $$
-BEGIN
-    -- Verificar si el tipo es TEXT y actualizar a ENUM
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'Cita' AND column_name = 'status' AND data_type = 'text') THEN
-        -- Primero convertir valores válidos
-        ALTER TABLE "Cita" ALTER COLUMN "status" TYPE "CitaStatus" 
-        USING CASE "status"
-            WHEN 'SCHEDULED' THEN 'SCHEDULED'::CitaStatus
-            WHEN 'IN_PROGRESS' THEN 'IN_PROGRESS'::CitaStatus
-            WHEN 'COMPLETED' THEN 'COMPLETED'::CitaStatus
-            WHEN 'CANCELLED' THEN 'CANCELLED'::CitaStatus
-            WHEN 'NO_SHOW' THEN 'NO_SHOW'::CitaStatus
-            WHEN 'NOT_STARTED' THEN 'NOT_STARTED'::CitaStatus
-            ELSE 'SCHEDULED'::CitaStatus
-        END;
     END IF;
 END $$;
 
@@ -149,42 +156,34 @@ CREATE TABLE IF NOT EXISTS "FamiliarDependiente" (
     CONSTRAINT "FamiliarDependiente_pkey" PRIMARY KEY ("id")
 );
 
--- ─── 9. Crear índices para FamiliarDependiente ───
+-- ─── 9. Crear indices para FamiliarDependiente ───
 CREATE INDEX IF NOT EXISTS "FamiliarDependiente_titularId_isActive_idx" 
     ON "FamiliarDependiente"("titularId", "isActive");
 CREATE UNIQUE INDEX IF NOT EXISTS "FamiliarDependiente_titularId_documento_key" 
     ON "FamiliarDependiente"("titularId", "documento");
 
--- ─── 10. Verificar tabla ClinicalDocument (si no existe, crear) ───
+-- ─── 10. Verificar tabla ClinicalDocument (solo aseguramos el tipo, sin crea nueva tabla) ───
+DROP TYPE IF EXISTS "ClinicalDocumentType" CASCADE;
 CREATE TYPE "ClinicalDocumentType" AS ENUM (
     'ORDEN_MEDICA', 'RECETA', 'CERTIFICADO', 'RESULTADO_LABORATORIO',
     'IMAGEN_DIAGNOSTICA', 'OTRO'
 );
 
-CREATE TABLE IF NOT EXISTS "ClinicalDocument" (
-    "id" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "patientId" TEXT NOT NULL,
-    "uploadedById" TEXT NOT NULL,
-    "tipo" "ClinicalDocumentType" NOT NULL DEFAULT 'OTRO',
-    "title" TEXT NOT NULL,
-    "fileName" TEXT NOT NULL,
-    "mimeType" TEXT NOT NULL,
-    "sizeBytes" INTEGER NOT NULL,
-    "content" BYTEA NOT NULL,
-    "isActive" BOOLEAN NOT NULL DEFAULT true,
-    
-    CONSTRAINT "ClinicalDocument_pkey" PRIMARY KEY ("id")
-);
+-- ─── 11. Agregar columna tipo a ClinicalDocument si no existe ───
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ClinicalDocument' AND column_name = 'tipo') THEN
+        ALTER TABLE "ClinicalDocument" ADD COLUMN "tipo" "ClinicalDocumentType" NOT NULL DEFAULT 'OTRO';
+    END IF;
+END $$;
 
--- ─── 11. Crear índices para ClinicalDocument ───
+-- ─── 12. Crear índices para ClinicalDocument ───
 CREATE INDEX IF NOT EXISTS "ClinicalDocument_patientId_createdAt_idx" 
     ON "ClinicalDocument"("patientId", "createdAt");
 CREATE INDEX IF NOT EXISTS "ClinicalDocument_tipo_idx" 
     ON "ClinicalDocument"("tipo");
 
--- ─── 12. Verificar tabla Prescription (si no existe, crear) ───
+-- ─── 13. Verificar tabla Prescription (si no existe, crear) ───
 CREATE TABLE IF NOT EXISTS "Prescription" (
     "id" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -205,13 +204,13 @@ CREATE TABLE IF NOT EXISTS "Prescription" (
     CONSTRAINT "Prescription_pkey" PRIMARY KEY ("id")
 );
 
--- ─── 13. Crear índices y claves foráneas para Prescription ───
+-- ─── 14. Crear índices y claves foraneas para Prescription ───
 CREATE INDEX IF NOT EXISTS "Prescription_patientId_createdAt_idx" 
     ON "Prescription"("patientId", "createdAt");
 CREATE INDEX IF NOT EXISTS "Prescription_citaId_idx" ON "Prescription"("citaId");
 CREATE INDEX IF NOT EXISTS "Prescription_clinicalNoteId_idx" ON "Prescription"("clinicalNoteId");
 
--- ─── 14. Verificar columna alertas_fidelidad en ClinicalNote y Epicrisis ───
+-- ─── 15. Verificar columna alertas_fidelidad en ClinicalNote y Epicrisis ───
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ClinicalNote' AND column_name = 'alertas_fidelidad') THEN
@@ -223,7 +222,7 @@ BEGIN
     END IF;
 END $$;
 
--- ─── 15. Agregar columna citaId a ClinicalNote ───
+-- ─── 16. Agregar columna citaId a ClinicalNote ───
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ClinicalNote' AND column_name = 'citaId') THEN
@@ -239,5 +238,29 @@ BEGIN
     END IF;
 END $$;
 
--- Mensaje de confirmación
-SELECT '✅ Tabla Cita y relaciones verificadas/creadas correctamente' as resultado;
+-- Mensaje de confirmacion
+SELECT 'OK: Tabla Cita y relaciones verificadas/creadas correctamente' as resultado;
+
+-- ─── 7. CREAR TABLA Slot (Si no existe) ───
+-- Esta tabla es CRÍTICA para la agenda del médico
+CREATE TABLE IF NOT EXISTS "Slot" (
+    "id" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "medicoId" TEXT NOT NULL,
+    "dayOfWeek" INTEGER NOT NULL,
+    "startTime" TIMESTAMP(3) NOT NULL,
+    "endTime" TIMESTAMP(3) NOT NULL,
+    "durationMinutes" INTEGER NOT NULL DEFAULT 30,
+    "isAvailable" BOOLEAN NOT NULL DEFAULT true,
+    "date" DATE NOT NULL,
+    
+    CONSTRAINT "Slot_pkey" PRIMARY KEY ("id")
+);
+
+-- ─── 8. Crear indices para Slot ───
+CREATE INDEX IF NOT EXISTS "Slot_medicoId_date_idx" ON "Slot"("medicoId", "date");
+CREATE INDEX IF NOT EXISTS "Slot_date_isAvailable_idx" ON "Slot"("date", "isAvailable");
+
+-- Mensaje final
+SELECT '✅ Todas las tablas necesarias han sido creadas/verificadas' as resultado_final;
