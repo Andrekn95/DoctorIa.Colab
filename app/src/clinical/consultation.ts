@@ -153,9 +153,21 @@ export const getConsultationSession: GetConsultationSession<
     throw new HttpError(404, "Recurso no encontrado");
   }
 
-  const savedNoteCount = await context.entities.ClinicalNote.count({
-    where: { citaId: cita.id },
-  });
+  // Nota: savedNoteCount requiere columna citaId. Si no existe, usar 0.
+  // Esto puede ocurrir si la DB no tiene la migración aplicada.
+  let savedNoteCount = 0;
+  try {
+    savedNoteCount = await context.entities.ClinicalNote.count({
+      where: { citaId: cita.id },
+    });
+  } catch (e: any) {
+    // Si falla por columna que no existe, usar valor por defecto
+    if (e.code === 'P2029' || (e.message && e.message.includes('does not exist'))) {
+      savedNoteCount = 0;
+    } else {
+      throw e;
+    }
+  }
 
   const latestVitals = await context.entities.VitalSign.findFirst({
     where: { patientId: cita.patient.id },
