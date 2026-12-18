@@ -2159,8 +2159,10 @@ function AdminCitasTab({
 
           <div className="flex items-center gap-2">
             {oauthError && (
-              <Alert className="size-4 text-destructive" />
-              <span className="text-xs text-destructive">{oauthError}</span>
+              <div className="flex items-center gap-2">
+                <Alert className="size-4 text-destructive" />
+                <span className="text-xs text-destructive">{oauthError}</span>
+              </div>
             )}
             {isGoogleCalendarConnected ? (
               <>
