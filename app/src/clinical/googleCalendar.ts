@@ -13,9 +13,6 @@
 // GOOGLE_CALENDAR_REDIRECT_URI
 
 import { HttpError, prisma } from "wasp/server";
-import {
-  ensureArgsSchemaOrThrowHttpError,
-} from "../server/validation";
 import { ensureMedico } from "./services/guards";
 import * as z from "zod";
 import type { User } from "wasp/entities";
@@ -207,15 +204,12 @@ export const getGoogleCalendarAuthUrl: any = async (
   };
 };
 
-export const googleCalendarCallback: any = async (
+export const googleCalendarCallback = async (
   rawArgs: unknown,
   context: any,
 ) => {
   const user = ensureMedico(context.user);
-  const { code } = ensureArgsSchemaOrThrowHttpError(
-    googleCalendarCallbackInputSchema,
-    rawArgs,
-  );
+  const { code } = googleCalendarCallbackInputSchema.parse(rawArgs);
 
   const { clientId, clientSecret, redirectUri } = getGoogleConfig();
 
@@ -292,15 +286,12 @@ export const googleCalendarCallback: any = async (
   };
 };
 
-export const syncCitaToGoogleCalendar: any = async (
+export const syncCitaToGoogleCalendar = async (
   rawArgs: unknown,
   context: any,
 ) => {
   const user = ensureMedico(context.user);
-  const { citaId, action } = ensureArgsSchemaOrThrowHttpError(
-    syncCitaToGoogleCalendarInputSchema,
-    rawArgs,
-  );
+  const { citaId, action } = syncCitaToGoogleCalendarInputSchema.parse(rawArgs);
 
   const cita = await prisma.cita.findUnique({
     where: { id: citaId },
@@ -431,28 +422,31 @@ export const syncCitaToGoogleCalendar: any = async (
   };
 };
 
-export const deleteGoogleCalendarEvent: any = async (
+export const deleteGoogleCalendarEvent = async (
   rawArgs: unknown,
   context: any,
 ) => {
+  const args = syncCitaToGoogleCalendarInputSchema.parse(rawArgs);
   return syncCitaToGoogleCalendar(
-    { ...rawArgs, action: "delete" },
+    {
+      citaId: args.citaId,
+      action: "delete" as const,
+    },
     context,
   );
 };
 
 // ─────────────────────────── QUERIES ───────────────────────────
 
-export const listGoogleCalendarEvents: any = async (
+export const listGoogleCalendarEvents = async (
   rawArgs: unknown,
   context: any,
 ) => {
   const user = ensureMedico(context.user);
-  const { maxResults, timeMin, timeMax } =
-    ensureArgsSchemaOrThrowHttpError(
-      listGoogleCalendarEventsInputSchema,
-      rawArgs,
-    );
+  const parsed = listGoogleCalendarEventsInputSchema.parse(rawArgs);
+  const maxResults = parsed.maxResults;
+  const timeMin = parsed.timeMin;
+  const timeMax = parsed.timeMax;
 
   const connection = await getUserConnection(prisma, user.id);
   if (!connection || !connection.isConnected) {

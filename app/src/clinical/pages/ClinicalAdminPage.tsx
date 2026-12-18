@@ -19,11 +19,17 @@ import {
   approvePatientLinkRequest,
   rejectPatientLinkRequest,
   confirmPatientAppointment,
+  getGoogleCalendarAuthUrl,
+  googleCalendarCallback,
+  syncCitaToGoogleCalendar,
+  deleteGoogleCalendarEvent,
+  getGoogleCalendarConnectionStatus,
 } from "wasp/client/operations";
 import { useAuth } from "wasp/client/auth";
 import {
   Activity,
   AlertCircle,
+  Alert,
   Calendar,
   CalendarClock,
   CalendarDays,
@@ -34,10 +40,12 @@ import {
   Clock,
   Edit3,
   ExternalLink,
+  Globe,
   KeyRound,
   Pencil,
   PhoneMissed,
   Plus,
+  RefreshCcw,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -1749,12 +1757,94 @@ function AdminCitasTab({
   notice: Notice;
   reportError: ReportError;
 }) {
+  const { user } = useAuth();
   const { data: agenda, isLoading, refetch } = useQuery(getAgenda, {});
   const manageCitaFn = useAction(manageCita);
   const updateStatusFn = useAction(updateCitaStatus);
   const { confirm, ConfirmDialog } = useConfirm();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingCita, setEditingCita] = useState<any | null>(null);
+  
+  // Google Calendar integration hooks
+  const googleCalendarAuthUrlFn = useAction(getGoogleCalendarAuthUrl);
+  const googleCalendarCallbackFn = useAction(googleCalendarCallback);
+  const syncCitaFn = useAction(syncCitaToGoogleCalendar);
+  const getGoogleCalendarStatusFn = useQuery(getGoogleCalendarConnectionStatus, {});
+  
+  // Get Google Calendar connection status
+  const googleCalendarStatus = useQuery(
+    getGoogleCalendarStatusFn,
+    {},
+    { enabled: !!user } // Only run after user is loaded
+  );
+  
+  // State for OAuth callback handling
+  const [oauthError, setOauthError] = useState<string | null>(null);
+  
+  // Handle OAuth callback
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    const state = params.get("state");
+    const error = params.get("error");
+    
+    if (error) {
+      setOauthError(`Error de autenticación: ${error}`);
+      // Clean up URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+    
+    if (code && !googleCalendarStatus.data?.connected) {
+      // Exchange code for tokens
+      googleCalendarCallbackFn(
+        { code },
+        {
+          onSuccess: () => {
+            notice("Conexión con Google Calendar establecida correctamente");
+            // Clean up URL
+            window.history.replaceState({}, document.title, window.location.pathname);
+            // Refetch agenda to sync any new appointments
+            refetch();
+          },
+          onError: (err: any) => {
+            setOauthError(err.message || "Error al establecer conexión");
+            // Clean up URL
+            window.history.replaceState({}, document.title, window.location.pathname);
+          },
+        }
+      );
+    }
+  }, []);
+  
+  // Connect to Google Calendar
+  const handleConnectGoogleCalendar = async () => {
+    try {
+      const result = await googleCalendarAuthUrlFn({});
+      // Redirect to Google OAuth
+      window.location.href = result.authUrl;
+    } catch (err: any) {
+      reportError(err.message || "Error al iniciar conexión con Google Calendar");
+    }
+  };
+  
+  // Sync a cita to Google Calendar
+  const handleSyncToGoogleCalendar = async (citaId: string, action: "create" | "update" | "delete" = "create") => {
+    try {
+      const result = await syncCitaFn({ citaId, action });
+      notice(`Evento ${action === "create" ? "creado en" : action === "update" ? "actualizado en" : "eliminado de"} Google Calendar`);
+      // If we just created an event, also sync upcoming appointments
+      if (action === "create") {
+        notice("La cita ahora aparecerá en tu calendario de Google Calendar");
+      }
+    } catch (err: any) {
+      // Handle sync errors - some might be expected if not connected
+      if (err.message?.includes("No hay conexión activa")) {
+        notice("Inicia sesión en Google Calendar desde la configuración");
+      } else {
+        reportError(err.message || "Error sincronizando con Google Calendar");
+      }
+    }
+  };
   const [viewMode, setViewMode] = useState<"list" | "calendar">("calendar");
   const [calDate, setCalDate] = useState<Date>(new Date());
   const [selectedDayCitas, setSelectedDayCitas] = useState<any[] | null>(null);
@@ -1837,22 +1927,8 @@ function AdminCitasTab({
     (c: any) => c.status === "SCHEDULED" && !c.secretaryId,
   );
 
-  // Generador de cuadrícula del mes
-  const year = calDate.getFullYear();
-  const month = calDate.getMonth();
-  const firstDayOfMonth = new Date(year, month, 1);
-  const lastDayOfMonth = new Date(year, month + 1, 0);
-  const daysInMonth = lastDayOfMonth.getDate();
-  const startingDayOfWeek = (firstDayOfMonth.getDay() + 6) % 7; // Lunes = 0
-
-  const monthNames = [
-    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
-  ];
-
-  const prevMonth = () => setCalDate(new Date(year, month - 1, 1));
-  const nextMonth = () => setCalDate(new Date(year, month + 1, 1));
-  const todayMonth = () => setCalDate(new Date());
+  // Google Calendar connection status
+  const isGoogleCalendarConnected = googleCalendarStatus.data?.connected ?? false;
 
   const getCitasForDay = (day: number) => {
     return allCitas.filter((c: any) => {
@@ -1864,6 +1940,61 @@ function AdminCitasTab({
       );
     });
   };
+
+  // Sync all upcoming appointments to Google Calendar
+  const syncAllUpcomingAppointments = async () => {
+    if (!isGoogleCalendarConnected) {
+      notice("Primero conecta con Google Calendar");
+      return;
+    }
+
+    setBusyId("sync-all");
+    try {
+      const upcomingCitas = allCitas.filter(
+        (c: any) =>
+          new Date(c.scheduledAt) > new Date() &&
+          c.status !== "CANCELLED" &&
+          c.status !== "COMPLETED"
+      );
+
+      let syncedCount = 0;
+      for (const cita of upcomingCitas) {
+        try {
+          await syncCitaFn({ citaId: cita.id, action: "create" });
+          syncedCount++;
+        } catch (err: any) {
+          // If event already exists, it might fail - that's OK
+          if (!err.message?.includes("ya existe") && !err.message?.includes("already exists")) {
+            console.error(`Error syncing cita ${cita.id}:`, err.message);
+          }
+        }
+      }
+
+      notice(`Sincronizadas ${syncedCount} citas con Google Calendar`);
+      await refetch();
+    } catch (err: any) {
+      reportError(err.message || "Error sincronizando con Google Calendar");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // Calendar generator
+  const year = calDate.getFullYear();
+  const month = calDate.getMonth();
+  const firstDayOfMonth = new Date(year, month, 1);
+  const lastDayOfMonth = new Date(year, month + 1, 0);
+  const daysInMonth = lastDayOfMonth.getDate();
+  const startingDayOfWeek = (firstDayOfMonth.getDay() + 6) % 7; // Monday = 0
+
+  const monthNames = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+  ];
+
+  const prevMonth = () => setCalDate(new Date(year, month - 1, 1));
+  const nextMonth = () => setCalDate(new Date(year, month + 1, 1));
+  const todayMonth = () => setCalDate(new Date());
 
   return (
     <div className="space-y-4">
@@ -2027,15 +2158,38 @@ function AdminCitasTab({
           </div>
 
           <div className="flex items-center gap-2">
-            <a
-              href="https://calendar.google.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-medium text-primary hover:bg-primary/20 transition-colors shadow-sm"
-            >
-              <ExternalLink className="size-3.5" />
-              Abrir Google Calendar
-            </a>
+            {oauthError && (
+              <Alert className="size-4 text-destructive" />
+              <span className="text-xs text-destructive">{oauthError}</span>
+            )}
+            {isGoogleCalendarConnected ? (
+              <>
+                <div className="flex items-center gap-1.5 rounded-lg border border-emerald-400 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-600">
+                  <CheckCircle2 className="size-3.5" />
+                  Conectado a Google Calendar
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 text-xs"
+                  onClick={() => syncAllUpcomingAppointments()}
+                  disabled={busyId === "sync-all"}
+                >
+                  <RefreshCcw className="size-3.5" />
+                  Sincronizar
+                </Button>
+              </>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5 text-xs"
+                onClick={handleConnectGoogleCalendar}
+              >
+                <Globe className="size-3.5" />
+                Conectar Google Calendar
+              </Button>
+            )}
           </div>
         </div>
 
