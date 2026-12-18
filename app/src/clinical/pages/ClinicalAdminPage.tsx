@@ -29,7 +29,6 @@ import { useAuth } from "wasp/client/auth";
 import {
   Activity,
   AlertCircle,
-  Alert,
   Calendar,
   CalendarClock,
   CalendarDays,
@@ -1769,11 +1768,10 @@ function AdminCitasTab({
   const googleCalendarAuthUrlFn = useAction(getGoogleCalendarAuthUrl);
   const googleCalendarCallbackFn = useAction(googleCalendarCallback);
   const syncCitaFn = useAction(syncCitaToGoogleCalendar);
-  const getGoogleCalendarStatusFn = useQuery(getGoogleCalendarConnectionStatus, {});
   
   // Get Google Calendar connection status
-  const googleCalendarStatus = useQuery(
-    getGoogleCalendarStatusFn,
+  const { data: googleCalendarStatus, refetch: gcRefetch } = useQuery(
+    getGoogleCalendarConnectionStatus,
     {},
     { enabled: !!user } // Only run after user is loaded
   );
@@ -1794,25 +1792,23 @@ function AdminCitasTab({
       window.history.replaceState({}, document.title, window.location.pathname);
     }
     
-    if (code && !googleCalendarStatus.data?.connected) {
+    if (code && !googleCalendarStatus?.connected) {
       // Exchange code for tokens
-      googleCalendarCallbackFn(
-        { code },
-        {
-          onSuccess: () => {
-            notice("Conexión con Google Calendar establecida correctamente");
-            // Clean up URL
-            window.history.replaceState({}, document.title, window.location.pathname);
-            // Refetch agenda to sync any new appointments
-            refetch();
-          },
-          onError: (err: any) => {
-            setOauthError(err.message || "Error al establecer conexión");
-            // Clean up URL
-            window.history.replaceState({}, document.title, window.location.pathname);
-          },
+      (async () => {
+        try {
+          await googleCalendarCallbackFn({ code });
+          notice("Conexión con Google Calendar establecida correctamente");
+          // Clean up URL
+          window.history.replaceState({}, document.title, window.location.pathname);
+          // Refetch data
+          gcRefetch();
+          await refetch();
+        } catch (err: any) {
+          setOauthError(err.message || "Error al establecer conexión");
+          // Clean up URL
+          window.history.replaceState({}, document.title, window.location.pathname);
         }
-      );
+      })();
     }
   }, []);
   
@@ -1821,7 +1817,7 @@ function AdminCitasTab({
     try {
       const result = await googleCalendarAuthUrlFn({});
       // Redirect to Google OAuth
-      window.location.href = result.authUrl;
+      window.location.href = (result as any).authUrl;
     } catch (err: any) {
       reportError(err.message || "Error al iniciar conexión con Google Calendar");
     }
@@ -1928,7 +1924,7 @@ function AdminCitasTab({
   );
 
   // Google Calendar connection status
-  const isGoogleCalendarConnected = googleCalendarStatus.data?.connected ?? false;
+  const isGoogleCalendarConnected = (googleCalendarStatus?.data as any)?.connected ?? false;
 
   const getCitasForDay = (day: number) => {
     return allCitas.filter((c: any) => {
@@ -2160,7 +2156,7 @@ function AdminCitasTab({
           <div className="flex items-center gap-2">
             {oauthError && (
               <div className="flex items-center gap-2">
-                <Alert className="size-4 text-destructive" />
+                <AlertCircle className="size-4 text-destructive" />
                 <span className="text-xs text-destructive">{oauthError}</span>
               </div>
             )}
