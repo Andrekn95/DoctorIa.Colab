@@ -1756,7 +1756,7 @@ function AdminCitasTab({
   notice: Notice;
   reportError: ReportError;
 }) {
-  const { user } = useAuth();
+  const { data: user } = useAuth();
   const { data: agenda, isLoading, refetch } = useQuery(getAgenda, {});
   const manageCitaFn = useAction(manageCita);
   const updateStatusFn = useAction(updateCitaStatus);
@@ -1792,7 +1792,7 @@ function AdminCitasTab({
       window.history.replaceState({}, document.title, window.location.pathname);
     }
     
-    if (code && !googleCalendarStatus?.connected) {
+    if (code && !(googleCalendarStatus as any)?.connected) {
       // Exchange code for tokens
       (async () => {
         try {
@@ -1924,7 +1924,7 @@ function AdminCitasTab({
   );
 
   // Google Calendar connection status
-  const isGoogleCalendarConnected = (googleCalendarStatus?.data as any)?.connected ?? false;
+  const isGoogleCalendarConnected = (googleCalendarStatus as any)?.connected ?? false;
 
   const getCitasForDay = (day: number) => {
     return allCitas.filter((c: any) => {
